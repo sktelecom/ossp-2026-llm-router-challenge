@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Native amd64 encoder candidate benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_operator_attestation:
+        description: "Type I_ATTEST_NATIVE_LINUX_AMD64_AVX2 after verifying the runner"
+        required: true
+        type: string
+      native_environment_label:
+        description: "Auditable runner/VM identity for this measurement"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Pinned multilingual encoder candidates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify the public test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: python3 -m unittest discover -s tests -q
+
+      - name: Validate pins and prepare the reviewed synthetic input
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: |
+          mkdir -p build/native-amd64-encoders
+          python3 tools/benchmark_encoder_candidates.py validate
+          python3 tools/benchmark_encoder_candidates.py prepare-input \
+            --output build/native-amd64-encoders/public-synthetic-inputs.json
+
+      - name: Build separate pinned candidate images
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: |
+          python3 tools/benchmark_encoder_candidates.py build \
+            --candidate all \
+            --image-map-output build/native-amd64-encoders/image-map.json
+
+      - name: Measure five fresh containers per candidate
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+          NATIVE_OPERATOR_ATTESTATION: ${{ inputs.native_operator_attestation }}
+          NATIVE_ENVIRONMENT_LABEL: ${{ inputs.native_environment_label }}
+        run: |
+          python3 tools/benchmark_encoder_candidates.py measure \
+            --candidate all \
+            --image-map build/native-amd64-encoders/image-map.json \
+            --input build/native-amd64-encoders/public-synthetic-inputs.json \
+            --json-output build/native-amd64-encoders/encoder-candidates.json \
+            --native-operator-attestation "${NATIVE_OPERATOR_ATTESTATION}" \
+            --native-environment-label "${NATIVE_ENVIRONMENT_LABEL}"
+
+      - name: Remove the synthetic prompt file before artifact upload
+        if: always()
+        run: >-
+          rm -f
+          build/native-amd64-encoders/public-synthetic-inputs.json
+
+      - name: Upload measurement metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-amd64-encoders-${{ github.sha }}
+          path: |
+            build/native-amd64-encoders/image-map.json
+            build/native-amd64-encoders/encoder-candidates.json
+          if-no-files-found: error
+          retention-days: 7

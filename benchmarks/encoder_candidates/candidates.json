@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "measurement_only": true,
+  "base_image": {
+    "reference": "python:3.11.15-slim-bookworm@sha256:b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba",
+    "linux_amd64_manifest_digest": "sha256:28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941"
+  },
+  "profile": {
+    "platform": "linux/amd64",
+    "minimum_cpu_isa": "avx2",
+    "batch_size": 32,
+    "max_length_tokens": 128,
+    "repetitions": 5,
+    "onnx_intra_op_threads": 2,
+    "onnx_inter_op_threads": 1,
+    "tokenizer_add_special_tokens": true,
+    "tokenizer_padding": "right-to-longest-in-batch",
+    "tokenizer_truncation": "right-longest-first",
+    "embedding_storage_dtype": "float32-little-endian"
+  },
+  "candidates": [
+    {
+      "key": "tfidf",
+      "display_name": "TF-IDF character 3-5 grams",
+      "runtime": "tfidf",
+      "requirements_lock": "requirements-tfidf.lock",
+      "upstream": {
+        "project": "scikit-learn",
+        "version": "1.9.0",
+        "url": "https://pypi.org/project/scikit-learn/1.9.0/",
+        "declared_license": "BSD-3-Clause"
+      },
+      "artifacts": [],
+      "runner": {
+        "text_projection": "prompt-as-is-or-role-colon-space-content-joined-by-newline",
+        "pre_token_truncation": "first-128-whitespace-separated-items",
+        "analyzer": "char",
+        "ngram_range": [
+          3,
+          5
+        ],
+        "lowercase": true,
+        "max_features": 50000,
+        "tf": "raw-count",
+        "idf": "smooth",
+        "normalization": "l2",
+        "output_representation": "csr-v1"
+      }
+    },
+    {
+      "key": "static-multilingual",
+      "display_name": "Static similarity MRL multilingual v1 INT8",
+      "runtime": "onnx",
+      "requirements_lock": "requirements-onnx.lock",
+      "upstream": {
+        "model_id": "sentence-transformers/static-similarity-mrl-multilingual-v1",
+        "revision": "7264ea07c5365a11d7e6d87dbb6195889a13054f",
+        "url": "https://huggingface.co/sentence-transformers/static-similarity-mrl-multilingual-v1/tree/7264ea07c5365a11d7e6d87dbb6195889a13054f",
+        "declared_license": "Apache-2.0"
+      },
+      "artifacts": [
+        {
+          "role": "model",
+          "repo_path": "onnx/model_int8.onnx",
+          "local_path": "model.onnx",
+          "size_bytes": 108424888,
+          "sha256": "9eaf678438a0c2669e7388e90fd8ef25c3138dd3155cb0d62fd8114760405a3a"
+        },
+        {
+          "role": "tokenizer",
+          "repo_path": "0_StaticEmbedding/tokenizer.json",
+          "local_path": "tokenizer.json",
+          "size_bytes": 2563370,
+          "sha256": "11aaf894a4ccf3d95e8830e27c0f8152791fbbff2b988e29a265580b86edd216"
+        }
+      ],
+      "runner": {
+        "text_projection": "prompt-as-is-or-role-colon-space-content-joined-by-newline",
+        "text_prefix": "",
+        "tokenizer_pad_token": "[PAD]",
+        "onnx_inputs": [
+          "input_ids",
+          "attention_mask"
+        ],
+        "onnx_output": "sentence_embedding",
+        "pooling": "model-sentence-embedding",
+        "normalization": "l2",
+        "embedding_dimensions": 1024,
+        "output_representation": "dense-f32le-v1"
+      }
+    },
+    {
+      "key": "multilingual-e5-small-fp32",
+      "display_name": "Multilingual E5-small generic FP32",
+      "runtime": "onnx",
+      "requirements_lock": "requirements-onnx.lock",
+      "upstream": {
+        "model_id": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "url": "https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "declared_license": "MIT"
+      },
+      "artifacts": [
+        {
+          "role": "model",
+          "repo_path": "onnx/model.onnx",
+          "local_path": "model.onnx",
+          "size_bytes": 470268510,
+          "sha256": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
+        },
+        {
+          "role": "tokenizer",
+          "repo_path": "onnx/tokenizer.json",
+          "local_path": "tokenizer.json",
+          "size_bytes": 17082730,
+          "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+        }
+      ],
+      "excluded_artifacts": [
+        "onnx/model_qint8_avx512_vnni.onnx"
+      ],
+      "runner": {
+        "text_projection": "prompt-as-is-or-role-colon-space-content-joined-by-newline",
+        "text_prefix": "query: ",
+        "tokenizer_pad_token": "<pad>",
+        "onnx_inputs": [
+          "input_ids",
+          "attention_mask",
+          "token_type_ids"
+        ],
+        "onnx_output": "last_hidden_state",
+        "pooling": "attention-mask-mean",
+        "normalization": "l2",
+        "embedding_dimensions": 384,
+        "output_representation": "dense-f32le-v1",
+        "numeric_comparability": "not-comparable-to-AVX512-VNNI-qint8-screening"
+      }
+    },
+    {
+      "key": "granite-97m-r2",
+      "display_name": "Granite Embedding 97M Multilingual R2 AVX2 UINT8",
+      "runtime": "onnx",
+      "requirements_lock": "requirements-onnx.lock",
+      "upstream": {
+        "model_id": "ibm-granite/granite-embedding-97m-multilingual-r2",
+        "revision": "835ad14087e140460703cf0fae09f97d469d65c2",
+        "url": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/tree/835ad14087e140460703cf0fae09f97d469d65c2",
+        "declared_license": "Apache-2.0"
+      },
+      "artifacts": [
+        {
+          "role": "model",
+          "repo_path": "onnx/model_quint8_avx2.onnx",
+          "local_path": "model.onnx",
+          "size_bytes": 98247878,
+          "sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e"
+        },
+        {
+          "role": "tokenizer",
+          "repo_path": "tokenizer.json",
+          "local_path": "tokenizer.json",
+          "size_bytes": 25301672,
+          "sha256": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f"
+        }
+      ],
+      "runner": {
+        "text_projection": "prompt-as-is-or-role-colon-space-content-joined-by-newline",
+        "text_prefix": "",
+        "tokenizer_pad_token": "<|endoftext|>",
+        "onnx_inputs": [
+          "input_ids",
+          "attention_mask"
+        ],
+        "onnx_output": "last_hidden_state",
+        "pooling": "cls-first-token",
+        "normalization": "l2",
+        "embedding_dimensions": 384,
+        "output_representation": "dense-f32le-v1"
+      }
+    }
+  ]
+}

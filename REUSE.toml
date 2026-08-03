@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+[[annotations]]
+path = "NOTICE"
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 SK TELECOM CO., LTD."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "configs/*.json",
+  "docs/encoder-resource-study.json",
+  "docs/runtime-benchmark.json",
+  "data/toy/*.json",
+  "schemas/*.json",
+  "src/ossp_router/resources/*.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 SK TELECOM CO., LTD."
+SPDX-License-Identifier = "Apache-2.0"
+
+# REUSE 6.2 may misdetect the encoding of these Korean-heavy Markdown files.
+[[annotations]]
+path = [
+  "GOVERNANCE.md",
+  "DEVELOPING.md",
+  "README.md",
+  "container/BASE_IMAGE.md",
+  "container/README.md",
+  "docs/CHALLENGE_RULES.md",
+  "docs/DATA_CARD.md",
+  "docs/DEVELOPMENT_STATUS.md",
+  "docs/encoder-resource-study.md",
+  "docs/ENFORCEMENT.md",
+  "docs/RUNTIME.md",
+  "docs/REVIEW_GUIDE.md",
+  "docs/SCORING.md",
+  "docs/SUBMISSION.md",
+  "benchmarks/encoder_candidates/README.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2026 SK TELECOM CO., LTD."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "Copyright Organization for Ethical Source and contributors",
+  "Copyright 2026 SK TELECOM CO., LTD.",
+]
+SPDX-License-Identifier = "CC-BY-SA-4.0"

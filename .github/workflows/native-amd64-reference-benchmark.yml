@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Native amd64 reference benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_operator_attestation:
+        description: "Type I_ATTEST_NATIVE_LINUX_AMD64 after verifying the runner"
+        required: true
+        type: string
+      native_environment_label:
+        description: "Auditable runner/VM identity for this measurement"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Linux amd64 reference routers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify the public test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: python3 -m unittest discover -s tests -q
+
+      - name: Build the pinned linux/amd64 reference image
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: |
+          source_manifest_sha256="$(
+            python3 tools/benchmark_runtime.py --print-source-manifest-sha256
+          )"
+          docker build \
+            --pull \
+            --no-cache \
+            --platform linux/amd64 \
+            --file container/Dockerfile \
+            --build-arg "SOURCE_MANIFEST_SHA256=${source_manifest_sha256}" \
+            --tag ossp-router:native-reference \
+            .
+
+      - name: Measure the reference routers
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+          NATIVE_OPERATOR_ATTESTATION: ${{ inputs.native_operator_attestation }}
+          NATIVE_ENVIRONMENT_LABEL: ${{ inputs.native_environment_label }}
+        run: |
+          mkdir -p build/native-amd64-reference
+          python3 tools/benchmark_runtime.py \
+            --measurement-mode native-linux-amd64 \
+            --native-operator-attestation "${NATIVE_OPERATOR_ATTESTATION}" \
+            --native-environment-label "${NATIVE_ENVIRONMENT_LABEL}" \
+            --container-image ossp-router:native-reference \
+            --json-output build/native-amd64-reference/runtime-benchmark.json \
+            --markdown-output build/native-amd64-reference/runtime-benchmark.md
+
+      - name: Upload the measurement report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-amd64-reference-${{ github.sha }}
+          path: build/native-amd64-reference/
+          if-no-files-found: error
+          retention-days: 7

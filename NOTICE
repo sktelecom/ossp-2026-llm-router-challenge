@@ -1,0 +1,14 @@
+OSSP 2026 LLM Router Challenge
+Copyright 2026 SK TELECOM CO., LTD.
+
+This product includes software and documentation developed by
+SK TELECOM CO., LTD.
+
+The Apache License 2.0 in the root LICENSE file applies to original project
+material unless a file carries different licensing information. It does not
+relicense third-party benchmark material.
+
+The current repository distributes only independently authored toy inputs and
+content-free toy outcomes. It contains no benchmark prompts or generations.
+Any later benchmark material must include its upstream attribution and notices
+as described in DATA_LICENSES.md.

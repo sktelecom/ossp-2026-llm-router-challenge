@@ -1,0 +1,328 @@
+{
+  "artifact_redistribution_approved": false,
+  "candidate_profile": {
+    "cpu_cores": 2,
+    "memory_bytes": 2147483648,
+    "memory_swap_total_bytes": 2147483648,
+    "emitted_log_bytes_per_stream": 1048576,
+    "oci_compressed_image_limit_bytes": 1073741824,
+    "output_bytes": 4194304,
+    "output_inodes": 64,
+    "processes_and_threads_total": 32,
+    "retained_log_bytes_per_stream": 262144,
+    "rootfs_apparent_limit_bytes": 2147483648,
+    "scope": "per-tier-container-run",
+    "status": "provisional-candidate-screening",
+    "temporary_storage_bytes": 268435456,
+    "wall_time_seconds": 120
+  },
+  "candidates": [
+    {
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 127749597,
+      "embedding_sha256": "6996ec267b6415064cb6a4184fbb8ab4ba6b0c2196a0a77c549dcd0394a4c51c",
+      "key": "tfidf",
+      "kind": "tfidf-char-3-5-50k",
+      "max_rss_bytes": 163692544,
+      "model_files_bytes": 0,
+      "repetitions": 5,
+      "rootfs_apparent_lower_bound_bytes": 440937927,
+      "runner": "scikit-learn-1.9.0",
+      "upstream_declared_license": "BSD-3-Clause",
+      "wall_seconds": {
+        "max": 2.38,
+        "median": 2.3,
+        "min": 2.17,
+        "values": [
+          2.17,
+          2.38,
+          2.25,
+          2.3,
+          2.31
+        ]
+      }
+    },
+    {
+      "artifact": {
+        "bytes": 108424888,
+        "upstream_repo_path": "onnx/model_int8.onnx",
+        "sha256": "9eaf678438a0c2669e7388e90fd8ef25c3138dd3155cb0d62fd8114760405a3a"
+      },
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 175598724,
+      "embedding_sha256": "aec49570f350e17c86dc5299d20ab1b6892978151b8ff3b8dbb4f26dedf8a8d4",
+      "key": "static-multilingual",
+      "kind": "static-int8-onnx",
+      "max_length": 128,
+      "max_rss_bytes": 303464448,
+      "model_files_bytes": 110988258,
+      "model_id": "sentence-transformers/static-similarity-mrl-multilingual-v1",
+      "repetitions": 5,
+      "revision": "7264ea07c5365a11d7e6d87dbb6195889a13054f",
+      "rootfs_apparent_lower_bound_bytes": 431834397,
+      "tokenizer": {
+        "upstream_repo_path": "0_StaticEmbedding/tokenizer.json",
+        "sha256": "11aaf894a4ccf3d95e8830e27c0f8152791fbbff2b988e29a265580b86edd216"
+      },
+      "upstream_declared_license": "Apache-2.0",
+      "upstream_url": "https://huggingface.co/sentence-transformers/static-similarity-mrl-multilingual-v1/tree/7264ea07c5365a11d7e6d87dbb6195889a13054f",
+      "wall_seconds": {
+        "max": 2.66,
+        "median": 2.48,
+        "min": 2.42,
+        "values": [
+          2.42,
+          2.66,
+          2.63,
+          2.46,
+          2.48
+        ]
+      }
+    },
+    {
+      "artifact": {
+        "bytes": 118412398,
+        "upstream_repo_path": "onnx/model_qint8_arm64.onnx",
+        "sha256": "783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672"
+      },
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 177063101,
+      "embedding_sha256": "59e6375bbdfc74243d1323f2bfd1f593a845a29fd23cc215169f10499dd9ef31",
+      "key": "multilingual-minilm",
+      "kind": "contextual-int8-onnx",
+      "max_length": 128,
+      "max_rss_bytes": 702939136,
+      "model_files_bytes": 127493916,
+      "model_id": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "repetitions": 3,
+      "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "rootfs_apparent_lower_bound_bytes": 448335959,
+      "tokenizer": {
+        "upstream_repo_path": "tokenizer.json",
+        "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+      },
+      "upstream_declared_license": "Apache-2.0",
+      "upstream_url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "wall_seconds": {
+        "max": 58.89,
+        "median": 58.46,
+        "min": 58.44,
+        "values": [
+          58.46,
+          58.44,
+          58.89
+        ]
+      }
+    },
+    {
+      "artifact": {
+        "bytes": 118346824,
+        "upstream_repo_path": "onnx/model_qint8_avx512_vnni.onnx",
+        "sha256": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88"
+      },
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 185872712,
+      "embedding_sha256": "8503bc271f30000f350073ebff466ae354fcc93993e8b6bca55cb894e48c31ff",
+      "key": "multilingual-e5-small",
+      "kind": "contextual-int8-onnx",
+      "max_length": 128,
+      "max_rss_bytes": 674955264,
+      "model_files_bytes": 135429554,
+      "model_id": "intfloat/multilingual-e5-small",
+      "repetitions": 5,
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "rootfs_apparent_lower_bound_bytes": 456271597,
+      "tokenizer": {
+        "upstream_repo_path": "onnx/tokenizer.json",
+        "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+      },
+      "upstream_declared_license": "MIT",
+      "upstream_url": "https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "wall_seconds": {
+        "max": 65.14,
+        "median": 62.32,
+        "min": 62.23,
+        "values": [
+          65.14,
+          62.28,
+          62.23,
+          62.48,
+          62.32
+        ]
+      }
+    },
+    {
+      "artifact": {
+        "bytes": 98247878,
+        "upstream_repo_path": "onnx/model_quint8_avx2.onnx",
+        "sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e"
+      },
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 172965147,
+      "embedding_sha256": "b85b6e77d89190e3bb47c1e2a7f518b52ef34e03b2cfaf4b732079d95569ce7a",
+      "key": "granite-97m-r2",
+      "kind": "contextual-int8-onnx",
+      "max_length": 128,
+      "max_rss_bytes": 1386184704,
+      "model_files_bytes": 123549550,
+      "model_id": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "repetitions": 5,
+      "revision": "835ad14087e140460703cf0fae09f97d469d65c2",
+      "rootfs_apparent_lower_bound_bytes": 444391593,
+      "tokenizer": {
+        "upstream_repo_path": "tokenizer.json",
+        "sha256": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f"
+      },
+      "upstream_declared_license": "Apache-2.0",
+      "upstream_url": "https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2/tree/835ad14087e140460703cf0fae09f97d469d65c2",
+      "wall_seconds": {
+        "max": 80.88,
+        "median": 80.26,
+        "min": 80.14,
+        "values": [
+          80.88,
+          80.26,
+          80.57,
+          80.16,
+          80.14
+        ]
+      }
+    },
+    {
+      "artifact": {
+        "bytes": 512361560,
+        "upstream_repo_path": "model.safetensors",
+        "sha256": "14b5eb39cb4ce5666da8ad1f3dc6be4346e9b2d601c073302fa0a31bf7943397"
+      },
+      "deterministic_output": true,
+      "docker_image_inspect_size_bytes": 566038470,
+      "embedding_sha256": "6c5059599b4a8df9918c5b3ec8170b55976302f6305fedf68a64355519a137a3",
+      "key": "potion-multilingual-128m",
+      "kind": "static-fp32-model2vec",
+      "max_rss_bytes": 1671303168,
+      "model_files_bytes": 530977962,
+      "model_id": "minishlab/potion-multilingual-128M",
+      "repetitions": 3,
+      "revision": "73908c3438cf03b6a01bcb9611d62b23d0726f08",
+      "rootfs_apparent_lower_bound_bytes": 803364349,
+      "tokenizer": {
+        "upstream_repo_path": "tokenizer.json",
+        "sha256": "19f1909063da3cfe3bd83a782381f040dccea475f4816de11116444a73e1b6a1"
+      },
+      "upstream_declared_license": "MIT",
+      "upstream_url": "https://huggingface.co/minishlab/potion-multilingual-128M/tree/73908c3438cf03b6a01bcb9611d62b23d0726f08",
+      "wall_seconds": {
+        "max": 3.58,
+        "median": 3.46,
+        "min": 3.42,
+        "values": [
+          3.58,
+          3.46,
+          3.42
+        ]
+      }
+    }
+  ],
+  "environment": {
+    "base_image_index_digest": "sha256:b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba",
+    "container_engine": "Docker 29.5.2",
+    "container_limits": {
+      "cpu_cores": 2,
+      "memory_bytes": 2147483648,
+      "memory_swap_argument": null,
+      "network": "none",
+      "pids_limit": 32,
+      "read_only_root": true,
+      "temporary_storage_bytes": 268435456,
+      "user": "65532:65532"
+    },
+    "container_server_architecture": "arm64",
+    "container_server_os": "linux",
+    "host_machine": "arm64",
+    "host_release": "25.3.0",
+    "host_system": "Darwin",
+    "runtime": "Colima 0.10.3"
+  },
+  "follow_up_native_linux_amd64_shortlist": [
+    "tfidf",
+    "static-multilingual",
+    "multilingual-e5-small",
+    "granite-97m-r2"
+  ],
+  "length_sweep_profile": {
+    "candidate_wall_time_limit_enforced": false,
+    "memory_bytes": 2147483648,
+    "memory_swap_argument": null,
+    "oom_kill_evidence_collected": false,
+    "purpose": "Observe length sensitivity before selecting the 120-second candidate limit."
+  },
+  "length_sweep": [
+    {
+      "batch_size": 32,
+      "key": "static-multilingual",
+      "max_length": 512,
+      "max_rss_bytes": 303431680,
+      "return_code": 0,
+      "wall_seconds": 2.84
+    },
+    {
+      "batch_size": 16,
+      "key": "multilingual-e5-small",
+      "max_length": 256,
+      "max_rss_bytes": 774025216,
+      "return_code": 0,
+      "wall_seconds": 137.87
+    },
+    {
+      "batch_size": 8,
+      "key": "multilingual-e5-small",
+      "max_length": 512,
+      "max_rss_bytes": 981368832,
+      "return_code": 0,
+      "wall_seconds": 345.93
+    },
+    {
+      "batch_size": 16,
+      "failure": "exit-137-cause-unconfirmed",
+      "key": "granite-97m-r2",
+      "max_length": 256,
+      "return_code": 137,
+      "wall_seconds": 171.78
+    },
+    {
+      "batch_size": 8,
+      "failure": "exit-137-cause-unconfirmed",
+      "key": "granite-97m-r2",
+      "max_length": 512,
+      "return_code": 137,
+      "wall_seconds": 180.66
+    }
+  ],
+  "limitations": [
+    "This is a local ARM64 screening study, not a native Linux amd64 benchmark.",
+    "Architecture-labelled x86 ONNX artifacts that happened to execute on ARM64 do not establish x86 or ARM production performance.",
+    "The workload is synthetic and cannot establish challenge score or model quality.",
+    "Process ru_maxrss is not a container cgroup memory.peak measurement.",
+    "Rootfs values are lower-bound apparent sizes because some protected image paths were not readable by the measurement process.",
+    "Container starts were process-cold but the host storage page cache was not cleared between repetitions.",
+    "No model artifact in this report has been approved for redistribution by this project."
+  ],
+  "measurement_date": "2026-07-26",
+  "official_baseline": false,
+  "platform_proposal": {
+    "architecture": "amd64",
+    "minimum_cpu_instruction_set": null,
+    "native_benchmark_completed": false,
+    "os": "linux",
+    "status": "provisional-not-final"
+  },
+  "report_type": "offline-resource-screening-no-model-artifacts",
+  "schema_version": 1,
+  "submission_allowlist": false,
+  "workload": {
+    "episodes": 4400,
+    "input_content": "independently-authored synthetic prompts only",
+    "model_answers_or_gold_answers_included": false,
+    "runtime_downloads": false
+  }
+}
