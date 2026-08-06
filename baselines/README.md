@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # 기준 라우터
 
+README의 [Quickstart](../README.md#quickstart-기준-라우터에서-시작하기)에서
+실행과 검증 흐름을 먼저 확인한 뒤, 아래 예제 중 목적에 가까운 구현을 출발점으로
+사용할 수 있습니다. 실제 제출에서는 `src/ossp_router/heuristic.py`를 바꾸거나
+같은 `router-run` 인터페이스를 제공하는 구현으로 교체하면 됩니다.
+
 ## 모든 문항에 경량 모델 선택
 
 [`always_light.py`](always_light.py)는 모든 문항에 `ax31-light`를 선택하고
@@ -29,9 +34,9 @@ SPDX-License-Identifier: Apache-2.0
 이는 학습된 강한 라우터가 아니라 콘텐츠 기반 라우팅과 등급 전달 방식을
 보여 주는 의도적으로 약한 예입니다.
 
-라우터는 문항 ID, 입력 위치, 과제명, 출처, 프롬프트 해시, 모델 답변,
-정답이나 평가 결과를 읽지 않습니다. 모델 선택 함수는 문항 내용과 실행
-등급만 받습니다. ID·순서 변경과 반복 실행의 결정성은
+이 라우터는 문항 ID, 입력 위치, 과제명, 출처, 모델 답변, 정답이나 평가
+결과를 읽지 않습니다. 모델 선택 함수는 문항 내용과 실행 등급만 받습니다.
+ID·순서 변경과 반복 실행의 결정성은
 [`../tests/test_prompt_heuristic.py`](../tests/test_prompt_heuristic.py)에서
 검사합니다.
 
@@ -43,4 +48,100 @@ PYTHONPATH=src python3 baselines/prompt_heuristic.py \
 ```
 
 실제 비용과 점수는 모델별 평가 결과가 있을 때 self-check로 확인합니다.
-라우터 실행 시점에는 평가 결과를 입력으로 전달하지 않습니다.
+라우터 실행 시점에는 모델별 평가 결과를 실행 입력으로 전달하지 않습니다.
+
+## 비용을 함께 배분하는 특징 기준 라우터
+
+[`feature_budget.py`](feature_budget.py)는 LM이나 학습 가중치 없이 위 특징에
+형식 추론, 프로그램 분석, 다중 제약과 단순 변환 표지를 조금 더합니다. 각
+문항을 독립 임계값으로만 처리하지 않고, 같은 특징 점수의 문항을 한 묶음으로
+두어 등급별 추정 비용 안에서 전체 묶음을 승격합니다. 따라서 입력 순서나
+문항 ID로 동률을 깨지 않습니다.
+
+실제 모델별 생성 출력 토큰 수는 라우터에 제공되지 않으므로 비용 추정은 토큰 단가
+비율과 프롬프트 길이에 기반한 대리값입니다. 예산의 85%만 사용해 여유를
+두지만 실제 Train/Dev의 `self-check`를 대체하지 않습니다.
+
+```console
+for tier in fast balanced premium; do
+  PYTHONPATH=src python3 baselines/feature_budget.py \
+    --input data/toy/inputs.json \
+    --tier "$tier" \
+    --output "build/feature-budget/$tier.json"
+done
+```
+
+형식 확인용 toy 자료에서는 all-light와 기존 `prompt-heuristic`의 최종 점수가
+`0.5`, 이 기준선은 `0.6`입니다. 공개 Dev에서는 Fast와 Balanced는 예산을
+통과했지만 Premium의 실제 비용 비율이 `21.112693159506`으로 한도를 넘어 전체
+최종 점수가 `0.443078758950`이었습니다. 출력 비용을 학습하지 않는 고정 대리값의
+한계를 보여 주는 교육용 예제입니다.
+
+## 학습형 hash-regex 선형 라우터
+
+[`hash_regex.py`](hash_regex.py)는 명시적 정규식 특징과 단어 unigram·bigram의
+signed feature hashing을 함께 사용합니다. [`train_hash_regex.py`](train_hash_regex.py)는
+공개 Train의 모델별 score와 비용으로 여섯 개의 ridge 회귀 head를 학습합니다.
+score와 log-cost를 각각 세 모델에 대해 예측하고, out-of-fold 예측에서 등급별
+예산 안전계수를 고릅니다.
+
+학습에는 BSD-3-Clause 라이선스의 NumPy만 사용합니다. 생성된 JSON에는 전역
+평균·스케일·회귀계수, 등급별 안전계수와 입력 파일 전체의 재현성 해시만
+들어갑니다. prompt, 문항 ID, 문항별 특징이나 선택은 저장하지 않습니다.
+실제 라우터는 표준 라이브러리만 사용하므로 NumPy를 제출 이미지에 넣을
+필요가 없습니다.
+
+공개 자료를 생성한 뒤 Train으로 회귀계수를 학습하고 Dev로 등급별 안전계수
+세 값만 보정합니다.
+
+```console
+python3 -m pip install -r baselines/requirements-train.txt
+
+PYTHONPATH=src python3 baselines/train_hash_regex.py \
+  --input data/materialized/train/inputs.json \
+  --outcomes data/train/outcomes.json \
+  --validation-input data/materialized/dev/inputs.json \
+  --validation-outcomes data/dev/outcomes.json \
+  --artifact build/hash-regex/artifact.json \
+  --report build/hash-regex/train-report.json
+
+for tier in fast balanced premium; do
+  PYTHONPATH=src python3 baselines/hash_regex.py \
+    --input data/materialized/dev/inputs.json \
+    --artifact build/hash-regex/artifact.json \
+    --tier "$tier" \
+    --output "build/hash-regex/dev-$tier.json"
+done
+```
+
+같은 명령으로 만든 전역 계수 학습 파일
+[`hash-regex-public.v1.json`](hash-regex-public.v1.json)을 함께 제공합니다.
+따라서 학습 없이 아래처럼 바로 실행할 수도 있습니다.
+
+```console
+PYTHONPATH=src python3 baselines/hash_regex.py \
+  --input data/materialized/dev/inputs.json \
+  --artifact baselines/hash-regex-public.v1.json \
+  --tier balanced \
+  --output build/hash-regex/dev-balanced.json
+```
+
+공개 Dev 검증 결과는 다음과 같습니다.
+
+| 등급 | 품질 점수 | 실제 비용 비율 | 예산 통과 |
+| --- | ---: | ---: | --- |
+| Fast | 0.647971360382 | 1.244392912371 | 예 |
+| Balanced | 0.671241050119 | 1.987069145620 | 예 |
+| Premium | 0.689140811456 | 2.500186607440 | 예 |
+
+가중 최종 점수는 `0.667303102625`이며 all-light의 `0.618138424821`보다 높습니다.
+전체 보고서는
+[`hash-regex-public-dev-report.v1.json`](hash-regex-public-dev-report.v1.json)에
+있습니다. 안전계수를 이 Dev 자료로 보정했으므로 이 비교는 공개 자료에서의
+동작 확인값이며 비공개 최종 평가 성능 추정치가 아닙니다.
+
+학습기는 ridge alpha를 out-of-fold 평균 오차로 고르고, 등급별 안전계수 후보는
+공식 Decimal scorer로 평가합니다. Train self-check는 학습 적합도 확인값일
+뿐 일반화 점수가 아닙니다. 공개 Dev는 회귀계수 학습에 합치지 않고 안전계수와
+예산 통과 여부를 정하는 데만 사용합니다. 학습 파일에는 전역 계수, 공개 파일
+해시와 집계값만 남습니다.

@@ -1,0 +1,914 @@
+{
+  "reference_sha256": {
+    "extrapolate": "d5c4b497f5472e23dbdff369f30d6e4c608a3ea997a2b387d375c6759b92b75a",
+    "interpolate": "ede42cb2ae748e4929d216a8807eb4676bfce8a53d9343eba7c7d73964766408"
+  },
+  "schema_version": 1,
+  "source_id": "deepmind-mathematics",
+  "splits": {
+    "dev": [
+      {
+        "episode_id": "dev-0001",
+        "sample_id": "interpolate:calculus__differentiate_composed:4:d897393a"
+      },
+      {
+        "episode_id": "dev-0009",
+        "sample_id": "extrapolate:arithmetic__mul_big:5:e9b6ce66"
+      },
+      {
+        "episode_id": "dev-0010",
+        "sample_id": "extrapolate:comparison__kth_biggest_more:18:8f79e366"
+      },
+      {
+        "episode_id": "dev-0012",
+        "sample_id": "extrapolate:numbers__round_number_big:37:c3b3cd2b"
+      },
+      {
+        "episode_id": "dev-0013",
+        "sample_id": "interpolate:calculus__differentiate:8:9f53670e"
+      },
+      {
+        "episode_id": "dev-0024",
+        "sample_id": "interpolate:numbers__list_prime_factors:5:6bec12af"
+      },
+      {
+        "episode_id": "dev-0056",
+        "sample_id": "extrapolate:arithmetic__mixed_longer:4:84388be9"
+      },
+      {
+        "episode_id": "dev-0064",
+        "sample_id": "extrapolate:arithmetic__mul_big:50:b2fac25f"
+      },
+      {
+        "episode_id": "dev-0067",
+        "sample_id": "interpolate:polynomials__add:3:900f86ba"
+      },
+      {
+        "episode_id": "dev-0072",
+        "sample_id": "interpolate:numbers__round_number:15:15904e4c"
+      },
+      {
+        "episode_id": "dev-0075",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:3:91e82f25"
+      },
+      {
+        "episode_id": "dev-0080",
+        "sample_id": "extrapolate:arithmetic__div_big:31:99bd71ef"
+      },
+      {
+        "episode_id": "dev-0089",
+        "sample_id": "interpolate:numbers__is_factor:15:b374ca2b"
+      },
+      {
+        "episode_id": "dev-0097",
+        "sample_id": "interpolate:measurement__time:4:c36a2ba0"
+      },
+      {
+        "episode_id": "dev-0101",
+        "sample_id": "interpolate:polynomials__evaluate:12:34776609"
+      },
+      {
+        "episode_id": "dev-0109",
+        "sample_id": "extrapolate:arithmetic__mul_big:11:8f5f2653"
+      },
+      {
+        "episode_id": "dev-0120",
+        "sample_id": "interpolate:probability__swr_p_level_set:13:5ae493a7"
+      },
+      {
+        "episode_id": "dev-0123",
+        "sample_id": "interpolate:polynomials__collect:1:6784866e"
+      },
+      {
+        "episode_id": "dev-0126",
+        "sample_id": "interpolate:algebra__linear_2d:6:5fed76ec"
+      },
+      {
+        "episode_id": "dev-0128",
+        "sample_id": "interpolate:numbers__base_conversion:14:d2086029"
+      },
+      {
+        "episode_id": "dev-0132",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:32:80c480b6"
+      },
+      {
+        "episode_id": "dev-0133",
+        "sample_id": "interpolate:numbers__list_prime_factors:6:16027963"
+      },
+      {
+        "episode_id": "dev-0145",
+        "sample_id": "interpolate:arithmetic__mixed:10:8de7aaeb"
+      },
+      {
+        "episode_id": "dev-0147",
+        "sample_id": "interpolate:numbers__is_factor:10:3a522c21"
+      },
+      {
+        "episode_id": "dev-0151",
+        "sample_id": "extrapolate:comparison__closest_more:42:a35af201"
+      },
+      {
+        "episode_id": "dev-0152",
+        "sample_id": "extrapolate:arithmetic__div_big:47:bdcf2c32"
+      },
+      {
+        "episode_id": "dev-0153",
+        "sample_id": "extrapolate:measurement__conversion:20:ef0e6ea7"
+      },
+      {
+        "episode_id": "dev-0155",
+        "sample_id": "interpolate:numbers__place_value:12:3d721f4a"
+      },
+      {
+        "episode_id": "dev-0156",
+        "sample_id": "extrapolate:arithmetic__div_big:43:fcc6b131"
+      },
+      {
+        "episode_id": "dev-0161",
+        "sample_id": "interpolate:polynomials__coefficient_named:12:9650d9d0"
+      },
+      {
+        "episode_id": "dev-0166",
+        "sample_id": "interpolate:numbers__place_value_composed:3:909e430f"
+      },
+      {
+        "episode_id": "dev-0171",
+        "sample_id": "interpolate:arithmetic__add_or_sub:2:6f981452"
+      },
+      {
+        "episode_id": "dev-0181",
+        "sample_id": "interpolate:numbers__gcd:2:2d116d7d"
+      },
+      {
+        "episode_id": "dev-0195",
+        "sample_id": "interpolate:numbers__lcm_composed:15:d6e20dd4"
+      },
+      {
+        "episode_id": "dev-0200",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:26:405a2f90"
+      },
+      {
+        "episode_id": "dev-0204",
+        "sample_id": "extrapolate:comparison__closest_more:31:649d945b"
+      },
+      {
+        "episode_id": "dev-0207",
+        "sample_id": "interpolate:numbers__list_prime_factors_composed:2:c5bc8cc3"
+      },
+      {
+        "episode_id": "dev-0210",
+        "sample_id": "interpolate:polynomials__collect:0:a7ce66b8"
+      },
+      {
+        "episode_id": "dev-0215",
+        "sample_id": "interpolate:measurement__time:10:66a9c70d"
+      },
+      {
+        "episode_id": "dev-0234",
+        "sample_id": "interpolate:arithmetic__div:12:e2747275"
+      },
+      {
+        "episode_id": "dev-0236",
+        "sample_id": "interpolate:comparison__pair:10:207ebf8e"
+      },
+      {
+        "episode_id": "dev-0249",
+        "sample_id": "interpolate:numbers__list_prime_factors_composed:13:8d2e389d"
+      },
+      {
+        "episode_id": "dev-0253",
+        "sample_id": "extrapolate:comparison__closest_more:33:df758b22"
+      },
+      {
+        "episode_id": "dev-0260",
+        "sample_id": "interpolate:measurement__conversion:9:864791de"
+      },
+      {
+        "episode_id": "dev-0265",
+        "sample_id": "extrapolate:arithmetic__add_sub_multiple_longer:30:3cc0d104"
+      },
+      {
+        "episode_id": "dev-0267",
+        "sample_id": "extrapolate:numbers__round_number_big:30:a59ede5a"
+      },
+      {
+        "episode_id": "dev-0269",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:36:b5ea515c"
+      },
+      {
+        "episode_id": "dev-0275",
+        "sample_id": "interpolate:numbers__round_number:12:6fd57374"
+      },
+      {
+        "episode_id": "dev-0296",
+        "sample_id": "interpolate:polynomials__evaluate_composed:6:bdec9f5e"
+      },
+      {
+        "episode_id": "dev-0298",
+        "sample_id": "extrapolate:comparison__sort_more:59:edb8fbbb"
+      },
+      {
+        "episode_id": "dev-0299",
+        "sample_id": "extrapolate:arithmetic__mixed_longer:48:7469fe45"
+      },
+      {
+        "episode_id": "dev-0301",
+        "sample_id": "extrapolate:comparison__kth_biggest_more:33:a39fab25"
+      },
+      {
+        "episode_id": "dev-0304",
+        "sample_id": "extrapolate:measurement__conversion:10:180b0f49"
+      },
+      {
+        "episode_id": "dev-0305",
+        "sample_id": "interpolate:numbers__is_factor:6:e8055984"
+      },
+      {
+        "episode_id": "dev-0307",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:5:bf57ef56"
+      },
+      {
+        "episode_id": "dev-0315",
+        "sample_id": "interpolate:numbers__is_prime_composed:14:990d5291"
+      },
+      {
+        "episode_id": "dev-0319",
+        "sample_id": "interpolate:numbers__round_number_composed:8:b2e11f86"
+      },
+      {
+        "episode_id": "dev-0324",
+        "sample_id": "interpolate:comparison__pair:12:6f358f6c"
+      },
+      {
+        "episode_id": "dev-0329",
+        "sample_id": "interpolate:arithmetic__div:15:631d832c"
+      },
+      {
+        "episode_id": "dev-0334",
+        "sample_id": "interpolate:arithmetic__mixed:8:b55b0e8c"
+      },
+      {
+        "episode_id": "dev-0338",
+        "sample_id": "interpolate:polynomials__simplify_power:1:afc3d8b2"
+      },
+      {
+        "episode_id": "dev-0342",
+        "sample_id": "interpolate:probability__swr_p_level_set:5:5f86879e"
+      },
+      {
+        "episode_id": "dev-0345",
+        "sample_id": "interpolate:numbers__lcm_composed:6:83f6eeda"
+      },
+      {
+        "episode_id": "dev-0350",
+        "sample_id": "extrapolate:numbers__place_value_big:36:f84639ed"
+      },
+      {
+        "episode_id": "dev-0358",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:14:edc80831"
+      },
+      {
+        "episode_id": "dev-0360",
+        "sample_id": "extrapolate:measurement__conversion:44:f3b2ad6b"
+      },
+      {
+        "episode_id": "dev-0372",
+        "sample_id": "interpolate:numbers__place_value_composed:13:a5ab00d5"
+      },
+      {
+        "episode_id": "dev-0377",
+        "sample_id": "interpolate:arithmetic__add_sub_multiple:0:db812b5e"
+      },
+      {
+        "episode_id": "dev-0382",
+        "sample_id": "extrapolate:algebra__polynomial_roots_big:44:fd95ef13"
+      },
+      {
+        "episode_id": "dev-0384",
+        "sample_id": "interpolate:algebra__linear_2d_composed:4:32461703"
+      },
+      {
+        "episode_id": "dev-0390",
+        "sample_id": "interpolate:arithmetic__simplify_surd:3:2fcee38e"
+      },
+      {
+        "episode_id": "dev-0400",
+        "sample_id": "interpolate:algebra__linear_1d_composed:10:a8edf4d4"
+      },
+      {
+        "episode_id": "dev-0413",
+        "sample_id": "extrapolate:arithmetic__mul_big:17:c45a6be6"
+      },
+      {
+        "episode_id": "dev-0414",
+        "sample_id": "extrapolate:comparison__sort_more:0:c1b32e06"
+      },
+      {
+        "episode_id": "dev-0416",
+        "sample_id": "interpolate:comparison__kth_biggest_composed:10:8ab7226b"
+      }
+    ],
+    "train": [
+      {
+        "episode_id": "train-0001",
+        "sample_id": "interpolate:numbers__round_number:13:8b89ff6d"
+      },
+      {
+        "episode_id": "train-0010",
+        "sample_id": "interpolate:polynomials__compose:3:c6c52fe2"
+      },
+      {
+        "episode_id": "train-0025",
+        "sample_id": "interpolate:numbers__base_conversion:12:2f6357a0"
+      },
+      {
+        "episode_id": "train-0032",
+        "sample_id": "extrapolate:arithmetic__mul_div_multiple_longer:49:f8bc24c5"
+      },
+      {
+        "episode_id": "train-0033",
+        "sample_id": "interpolate:algebra__polynomial_roots_composed:12:495ede84"
+      },
+      {
+        "episode_id": "train-0038",
+        "sample_id": "interpolate:algebra__sequence_next_term:1:bb279027"
+      },
+      {
+        "episode_id": "train-0041",
+        "sample_id": "extrapolate:comparison__kth_biggest_more:50:83d2ddc1"
+      },
+      {
+        "episode_id": "train-0047",
+        "sample_id": "extrapolate:numbers__place_value_big:13:86127e12"
+      },
+      {
+        "episode_id": "train-0048",
+        "sample_id": "interpolate:numbers__is_factor:2:6f1bd2ff"
+      },
+      {
+        "episode_id": "train-0057",
+        "sample_id": "interpolate:comparison__kth_biggest:3:3e3df2c7"
+      },
+      {
+        "episode_id": "train-0068",
+        "sample_id": "extrapolate:numbers__round_number_big:8:5c86b34c"
+      },
+      {
+        "episode_id": "train-0074",
+        "sample_id": "interpolate:algebra__sequence_nth_term:14:597dfee7"
+      },
+      {
+        "episode_id": "train-0076",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:7:862e75c3"
+      },
+      {
+        "episode_id": "train-0078",
+        "sample_id": "interpolate:algebra__linear_1d:13:8a09a4a0"
+      },
+      {
+        "episode_id": "train-0083",
+        "sample_id": "extrapolate:numbers__round_number_big:42:3d7ba51a"
+      },
+      {
+        "episode_id": "train-0090",
+        "sample_id": "interpolate:calculus__differentiate:13:f87fdd1f"
+      },
+      {
+        "episode_id": "train-0092",
+        "sample_id": "interpolate:numbers__div_remainder:2:658747c9"
+      },
+      {
+        "episode_id": "train-0093",
+        "sample_id": "interpolate:comparison__kth_biggest_composed:9:ded0df10"
+      },
+      {
+        "episode_id": "train-0109",
+        "sample_id": "interpolate:comparison__kth_biggest:5:abc645ca"
+      },
+      {
+        "episode_id": "train-0118",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:22:2e20d567"
+      },
+      {
+        "episode_id": "train-0119",
+        "sample_id": "interpolate:calculus__differentiate_composed:0:28260693"
+      },
+      {
+        "episode_id": "train-0121",
+        "sample_id": "extrapolate:algebra__polynomial_roots_big:51:0882cb5d"
+      },
+      {
+        "episode_id": "train-0130",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:40:f6bb675e"
+      },
+      {
+        "episode_id": "train-0131",
+        "sample_id": "interpolate:algebra__sequence_nth_term:15:67a2d4a2"
+      },
+      {
+        "episode_id": "train-0134",
+        "sample_id": "interpolate:arithmetic__div:7:ce0526ad"
+      },
+      {
+        "episode_id": "train-0147",
+        "sample_id": "interpolate:numbers__list_prime_factors:7:7cda0bbb"
+      },
+      {
+        "episode_id": "train-0151",
+        "sample_id": "extrapolate:arithmetic__mul_div_multiple_longer:48:7aebdfb7"
+      },
+      {
+        "episode_id": "train-0157",
+        "sample_id": "interpolate:arithmetic__div:2:a910c1ae"
+      },
+      {
+        "episode_id": "train-0162",
+        "sample_id": "interpolate:arithmetic__mul:10:32157589"
+      },
+      {
+        "episode_id": "train-0164",
+        "sample_id": "extrapolate:arithmetic__mixed_longer:7:09be33d6"
+      },
+      {
+        "episode_id": "train-0180",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:55:e40a0f8e"
+      },
+      {
+        "episode_id": "train-0183",
+        "sample_id": "interpolate:polynomials__evaluate:1:8bcacc0b"
+      },
+      {
+        "episode_id": "train-0200",
+        "sample_id": "interpolate:numbers__lcm:11:d9cab330"
+      },
+      {
+        "episode_id": "train-0215",
+        "sample_id": "interpolate:algebra__sequence_next_term:6:3d468355"
+      },
+      {
+        "episode_id": "train-0221",
+        "sample_id": "interpolate:numbers__round_number_composed:1:509b2887"
+      },
+      {
+        "episode_id": "train-0226",
+        "sample_id": "extrapolate:numbers__place_value_big:41:6d3ed290"
+      },
+      {
+        "episode_id": "train-0237",
+        "sample_id": "extrapolate:arithmetic__div_big:25:5820abe8"
+      },
+      {
+        "episode_id": "train-0244",
+        "sample_id": "extrapolate:comparison__sort_more:34:6db1f95f"
+      },
+      {
+        "episode_id": "train-0245",
+        "sample_id": "extrapolate:arithmetic__div_big:53:07bb5fa9"
+      },
+      {
+        "episode_id": "train-0249",
+        "sample_id": "interpolate:comparison__kth_biggest_composed:13:361c409c"
+      },
+      {
+        "episode_id": "train-0250",
+        "sample_id": "extrapolate:arithmetic__div_big:23:ec9e7632"
+      },
+      {
+        "episode_id": "train-0251",
+        "sample_id": "interpolate:comparison__pair_composed:8:a325c930"
+      },
+      {
+        "episode_id": "train-0255",
+        "sample_id": "interpolate:numbers__is_factor:1:552fa494"
+      },
+      {
+        "episode_id": "train-0258",
+        "sample_id": "interpolate:numbers__is_prime:0:403b8da5"
+      },
+      {
+        "episode_id": "train-0262",
+        "sample_id": "extrapolate:measurement__conversion:16:9d84cc3d"
+      },
+      {
+        "episode_id": "train-0264",
+        "sample_id": "interpolate:numbers__is_factor_composed:3:eed66d1e"
+      },
+      {
+        "episode_id": "train-0272",
+        "sample_id": "interpolate:measurement__time:9:a47bb827"
+      },
+      {
+        "episode_id": "train-0277",
+        "sample_id": "interpolate:numbers__div_remainder:5:ad488478"
+      },
+      {
+        "episode_id": "train-0278",
+        "sample_id": "extrapolate:arithmetic__mul_div_multiple_longer:13:cd9719d7"
+      },
+      {
+        "episode_id": "train-0282",
+        "sample_id": "extrapolate:numbers__place_value_big:1:41bfe7e7"
+      },
+      {
+        "episode_id": "train-0287",
+        "sample_id": "interpolate:calculus__differentiate:14:1f34ba0d"
+      },
+      {
+        "episode_id": "train-0289",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:7:2e7eddb0"
+      },
+      {
+        "episode_id": "train-0291",
+        "sample_id": "extrapolate:comparison__kth_biggest_more:43:4103f59c"
+      },
+      {
+        "episode_id": "train-0298",
+        "sample_id": "extrapolate:comparison__closest_more:16:451e93fd"
+      },
+      {
+        "episode_id": "train-0301",
+        "sample_id": "extrapolate:comparison__closest_more:22:f2a27d48"
+      },
+      {
+        "episode_id": "train-0313",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:29:cd4c0380"
+      },
+      {
+        "episode_id": "train-0318",
+        "sample_id": "interpolate:arithmetic__simplify_surd:4:16c7401c"
+      },
+      {
+        "episode_id": "train-0328",
+        "sample_id": "interpolate:algebra__linear_2d:1:6213ba17"
+      },
+      {
+        "episode_id": "train-0329",
+        "sample_id": "interpolate:polynomials__coefficient_named:15:8fec36db"
+      },
+      {
+        "episode_id": "train-0334",
+        "sample_id": "interpolate:algebra__linear_1d:5:0f79f387"
+      },
+      {
+        "episode_id": "train-0339",
+        "sample_id": "interpolate:polynomials__coefficient_named:4:4181d31d"
+      },
+      {
+        "episode_id": "train-0343",
+        "sample_id": "extrapolate:comparison__sort_more:8:45532c95"
+      },
+      {
+        "episode_id": "train-0350",
+        "sample_id": "interpolate:arithmetic__nearest_integer_root:15:66146efb"
+      },
+      {
+        "episode_id": "train-0354",
+        "sample_id": "extrapolate:algebra__polynomial_roots_big:41:549316f1"
+      },
+      {
+        "episode_id": "train-0356",
+        "sample_id": "interpolate:numbers__list_prime_factors_composed:8:8a8c1afa"
+      },
+      {
+        "episode_id": "train-0357",
+        "sample_id": "interpolate:arithmetic__nearest_integer_root:0:6fb41a97"
+      },
+      {
+        "episode_id": "train-0363",
+        "sample_id": "interpolate:algebra__linear_2d:2:7a8f2b54"
+      },
+      {
+        "episode_id": "train-0366",
+        "sample_id": "extrapolate:arithmetic__div_big:11:89083b3c"
+      },
+      {
+        "episode_id": "train-0367",
+        "sample_id": "interpolate:comparison__sort:1:4997027f"
+      },
+      {
+        "episode_id": "train-0393",
+        "sample_id": "interpolate:comparison__pair:4:504cc49b"
+      },
+      {
+        "episode_id": "train-0395",
+        "sample_id": "extrapolate:arithmetic__add_sub_multiple_longer:11:82603c9d"
+      },
+      {
+        "episode_id": "train-0410",
+        "sample_id": "extrapolate:numbers__round_number_big:29:b38bbf91"
+      },
+      {
+        "episode_id": "train-0419",
+        "sample_id": "interpolate:polynomials__evaluate_composed:8:ad3de45e"
+      },
+      {
+        "episode_id": "train-0420",
+        "sample_id": "interpolate:calculus__differentiate:12:8a376fd3"
+      },
+      {
+        "episode_id": "train-0423",
+        "sample_id": "extrapolate:measurement__conversion:2:627266ce"
+      },
+      {
+        "episode_id": "train-0429",
+        "sample_id": "interpolate:arithmetic__mixed:0:11e17b54"
+      },
+      {
+        "episode_id": "train-0431",
+        "sample_id": "interpolate:comparison__pair_composed:11:75e4fc6f"
+      },
+      {
+        "episode_id": "train-0434",
+        "sample_id": "extrapolate:measurement__conversion:34:d6c0bc39"
+      },
+      {
+        "episode_id": "train-0437",
+        "sample_id": "interpolate:algebra__polynomial_roots:8:af033ee4"
+      },
+      {
+        "episode_id": "train-0438",
+        "sample_id": "extrapolate:arithmetic__mul_big:14:79a652f1"
+      },
+      {
+        "episode_id": "train-0439",
+        "sample_id": "interpolate:numbers__round_number_composed:6:8dfe9e56"
+      },
+      {
+        "episode_id": "train-0451",
+        "sample_id": "interpolate:polynomials__collect:2:1fa950cc"
+      },
+      {
+        "episode_id": "train-0454",
+        "sample_id": "interpolate:comparison__closest:9:8b1affe7"
+      },
+      {
+        "episode_id": "train-0465",
+        "sample_id": "extrapolate:arithmetic__mul_div_multiple_longer:45:be6f065a"
+      },
+      {
+        "episode_id": "train-0471",
+        "sample_id": "extrapolate:comparison__kth_biggest_more:31:f8d84b6d"
+      },
+      {
+        "episode_id": "train-0476",
+        "sample_id": "interpolate:comparison__pair:0:90e7e35b"
+      },
+      {
+        "episode_id": "train-0481",
+        "sample_id": "extrapolate:comparison__closest_more:30:53ac8f87"
+      },
+      {
+        "episode_id": "train-0497",
+        "sample_id": "extrapolate:arithmetic__add_sub_multiple_longer:0:09eb7dfe"
+      },
+      {
+        "episode_id": "train-0498",
+        "sample_id": "interpolate:polynomials__collect:6:afa88033"
+      },
+      {
+        "episode_id": "train-0509",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:24:a9b1ac14"
+      },
+      {
+        "episode_id": "train-0518",
+        "sample_id": "extrapolate:measurement__conversion:56:aa18187b"
+      },
+      {
+        "episode_id": "train-0524",
+        "sample_id": "interpolate:arithmetic__mul_div_multiple:6:5274fff1"
+      },
+      {
+        "episode_id": "train-0528",
+        "sample_id": "extrapolate:arithmetic__mul_big:22:ef5ac27b"
+      },
+      {
+        "episode_id": "train-0543",
+        "sample_id": "extrapolate:arithmetic__mul_div_multiple_longer:54:d0bfa991"
+      },
+      {
+        "episode_id": "train-0544",
+        "sample_id": "interpolate:polynomials__collect:3:b26108e3"
+      },
+      {
+        "episode_id": "train-0545",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:32:e8bad9ac"
+      },
+      {
+        "episode_id": "train-0550",
+        "sample_id": "extrapolate:arithmetic__mul_big:43:1b3200ae"
+      },
+      {
+        "episode_id": "train-0559",
+        "sample_id": "interpolate:algebra__polynomial_roots_composed:15:7454c9e0"
+      },
+      {
+        "episode_id": "train-0562",
+        "sample_id": "extrapolate:arithmetic__mul_big:12:a54b0f3f"
+      },
+      {
+        "episode_id": "train-0571",
+        "sample_id": "interpolate:polynomials__coefficient_named:0:b5f1bd71"
+      },
+      {
+        "episode_id": "train-0576",
+        "sample_id": "extrapolate:comparison__sort_more:42:0256f82d"
+      },
+      {
+        "episode_id": "train-0582",
+        "sample_id": "interpolate:numbers__gcd_composed:0:1426600d"
+      },
+      {
+        "episode_id": "train-0588",
+        "sample_id": "interpolate:algebra__polynomial_roots:4:42d7b787"
+      },
+      {
+        "episode_id": "train-0592",
+        "sample_id": "interpolate:arithmetic__nearest_integer_root:4:f54e72bd"
+      },
+      {
+        "episode_id": "train-0593",
+        "sample_id": "interpolate:numbers__is_prime_composed:10:2068ca29"
+      },
+      {
+        "episode_id": "train-0594",
+        "sample_id": "interpolate:numbers__gcd:0:38c07587"
+      },
+      {
+        "episode_id": "train-0595",
+        "sample_id": "interpolate:measurement__conversion:7:5a71d338"
+      },
+      {
+        "episode_id": "train-0603",
+        "sample_id": "extrapolate:arithmetic__add_or_sub_big:13:228ee698"
+      },
+      {
+        "episode_id": "train-0604",
+        "sample_id": "extrapolate:numbers__place_value_big:3:4d6c5f92"
+      },
+      {
+        "episode_id": "train-0609",
+        "sample_id": "interpolate:polynomials__compose:0:6f01ea6d"
+      },
+      {
+        "episode_id": "train-0614",
+        "sample_id": "interpolate:algebra__linear_2d:16:a5ac61b6"
+      },
+      {
+        "episode_id": "train-0617",
+        "sample_id": "interpolate:algebra__linear_1d_composed:2:1023e7b2"
+      },
+      {
+        "episode_id": "train-0622",
+        "sample_id": "interpolate:algebra__polynomial_roots_composed:4:fbb59c87"
+      },
+      {
+        "episode_id": "train-0626",
+        "sample_id": "interpolate:arithmetic__nearest_integer_root:2:c54eb0aa"
+      },
+      {
+        "episode_id": "train-0630",
+        "sample_id": "interpolate:polynomials__collect:14:a1bbd453"
+      },
+      {
+        "episode_id": "train-0637",
+        "sample_id": "extrapolate:probability__swr_p_sequence_more_samples:6:2192c6df"
+      },
+      {
+        "episode_id": "train-0642",
+        "sample_id": "extrapolate:measurement__conversion:58:35693218"
+      },
+      {
+        "episode_id": "train-0645",
+        "sample_id": "extrapolate:arithmetic__add_sub_multiple_longer:58:ce49ac2c"
+      },
+      {
+        "episode_id": "train-0655",
+        "sample_id": "interpolate:arithmetic__add_or_sub_in_base:3:d5d6c60e"
+      },
+      {
+        "episode_id": "train-0658",
+        "sample_id": "interpolate:numbers__place_value:11:612e158a"
+      },
+      {
+        "episode_id": "train-0675",
+        "sample_id": "interpolate:algebra__polynomial_roots:9:b2df65c9"
+      },
+      {
+        "episode_id": "train-0681",
+        "sample_id": "interpolate:algebra__sequence_nth_term:4:4b6fcc62"
+      },
+      {
+        "episode_id": "train-0682",
+        "sample_id": "interpolate:algebra__sequence_nth_term:3:85cadff8"
+      },
+      {
+        "episode_id": "train-0684",
+        "sample_id": "interpolate:comparison__pair:3:e81b12fd"
+      },
+      {
+        "episode_id": "train-0696",
+        "sample_id": "interpolate:measurement__time:5:331e0bf0"
+      },
+      {
+        "episode_id": "train-0698",
+        "sample_id": "interpolate:algebra__linear_1d:8:38b54608"
+      },
+      {
+        "episode_id": "train-0702",
+        "sample_id": "extrapolate:arithmetic__mixed_longer:53:96649d52"
+      },
+      {
+        "episode_id": "train-0705",
+        "sample_id": "interpolate:numbers__gcd:5:d3986357"
+      },
+      {
+        "episode_id": "train-0713",
+        "sample_id": "extrapolate:comparison__sort_more:54:4ac4d568"
+      },
+      {
+        "episode_id": "train-0724",
+        "sample_id": "interpolate:polynomials__coefficient_named:10:cf079b75"
+      },
+      {
+        "episode_id": "train-0727",
+        "sample_id": "interpolate:arithmetic__mul_div_multiple:0:046a0e18"
+      },
+      {
+        "episode_id": "train-0730",
+        "sample_id": "extrapolate:arithmetic__add_sub_multiple_longer:7:691fab47"
+      },
+      {
+        "episode_id": "train-0732",
+        "sample_id": "interpolate:numbers__lcm:13:1f724504"
+      },
+      {
+        "episode_id": "train-0733",
+        "sample_id": "interpolate:polynomials__add:15:f7534cbd"
+      },
+      {
+        "episode_id": "train-0737",
+        "sample_id": "interpolate:algebra__sequence_nth_term:1:34fdc62c"
+      },
+      {
+        "episode_id": "train-0746",
+        "sample_id": "interpolate:arithmetic__mul:13:9fd20130"
+      },
+      {
+        "episode_id": "train-0755",
+        "sample_id": "extrapolate:algebra__polynomial_roots_big:3:291dd356"
+      },
+      {
+        "episode_id": "train-0760",
+        "sample_id": "interpolate:measurement__conversion:1:6f77071d"
+      },
+      {
+        "episode_id": "train-0765",
+        "sample_id": "extrapolate:comparison__sort_more:53:153edf64"
+      },
+      {
+        "episode_id": "train-0769",
+        "sample_id": "extrapolate:measurement__conversion:28:3fdcf43b"
+      },
+      {
+        "episode_id": "train-0771",
+        "sample_id": "extrapolate:comparison__sort_more:46:4421a89f"
+      },
+      {
+        "episode_id": "train-0772",
+        "sample_id": "interpolate:numbers__lcm_composed:2:cb81d010"
+      },
+      {
+        "episode_id": "train-0776",
+        "sample_id": "interpolate:arithmetic__add_or_sub_in_base:8:1d8e58bd"
+      },
+      {
+        "episode_id": "train-0778",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:54:c98a68d5"
+      },
+      {
+        "episode_id": "train-0779",
+        "sample_id": "interpolate:numbers__lcm_composed:1:9a256ac3"
+      },
+      {
+        "episode_id": "train-0780",
+        "sample_id": "extrapolate:probability__swr_p_level_set_more_samples:27:1e559f96"
+      },
+      {
+        "episode_id": "train-0796",
+        "sample_id": "extrapolate:measurement__conversion:48:36e8e0f1"
+      },
+      {
+        "episode_id": "train-0807",
+        "sample_id": "interpolate:arithmetic__simplify_surd:2:bf59e0fb"
+      },
+      {
+        "episode_id": "train-0816",
+        "sample_id": "interpolate:numbers__gcd_composed:3:51dd408a"
+      },
+      {
+        "episode_id": "train-0833",
+        "sample_id": "interpolate:polynomials__expand:11:3f33999e"
+      }
+    ]
+  }
+}
