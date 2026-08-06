@@ -42,6 +42,11 @@ DEFAULT_MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 DEFAULT_MAX_LOG_BYTES = 256 * 1024
 DEFAULT_MAX_LOG_EMITTED_BYTES = 1024 * 1024
 DEFAULT_TERMINATION_GRACE_SECONDS = 5.0
+OFFICIAL_CONTAINER_OS = "linux"
+OFFICIAL_CONTAINER_ARCHITECTURE = "arm64"
+OFFICIAL_CONTAINER_PLATFORM = (
+    f"{OFFICIAL_CONTAINER_OS}/{OFFICIAL_CONTAINER_ARCHITECTURE}"
+)
 RESOURCE_JOURNAL_NAME = ".ossp-router-resource-journal.v1.json"
 RESOURCE_LOCK_NAME = ".ossp-router-resource.lock"
 RESOURCE_JOURNAL_MAX_BYTES = 16 * 1024
@@ -74,7 +79,7 @@ ROOTFS_MEASUREMENT_METHOD = "docker-export-tar-apparent-size-v1"
 
 @dataclass(frozen=True)
 class RuntimeResourceLimits:
-    """Phase C candidate limits for one container run and one tier."""
+    """Official limits for one container run and one tier."""
 
     cpu_cores: int
     wall_time_seconds: int
@@ -106,7 +111,7 @@ class ImageSizeEvidence:
     evidence_sha256: str
 
 
-PHASE_C_CANDIDATE_LIMITS = RuntimeResourceLimits(
+OFFICIAL_RESOURCE_LIMITS = RuntimeResourceLimits(
     cpu_cores=2,
     wall_time_seconds=120,
     memory_bytes=2 * 1024 * 1024 * 1024,
@@ -120,6 +125,10 @@ PHASE_C_CANDIDATE_LIMITS = RuntimeResourceLimits(
     oci_compressed_image_bytes=1024 * 1024 * 1024,
     rootfs_apparent_bytes=2 * 1024 * 1024 * 1024,
 )
+
+# Compatibility name retained for downstream code written during public
+# preparation. Both names refer to the same frozen v1 limits.
+PHASE_C_CANDIDATE_LIMITS = OFFICIAL_RESOURCE_LIMITS
 
 
 class AttemptKind(str, Enum):
@@ -143,6 +152,7 @@ class AttemptResult:
     output_bytes: Optional[int] = None
     output_sha256: Optional[str] = None
     cleanup_attempt_id: Optional[str] = None
+    measurement_elapsed_ns: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -422,19 +432,12 @@ def _reject_duplicate_json_keys(
 def load_image_size_evidence(path: Path) -> ImageSizeEvidence:
     """Load bounded operator-only image measurements without following links."""
 
-    parent = path.parent
     try:
-        parent_metadata = parent.lstat()
-        if (
-            not stat.S_ISDIR(parent_metadata.st_mode)
-            or stat.S_ISLNK(parent_metadata.st_mode)
-            or parent_metadata.st_uid != os.geteuid()
-            or stat.S_IMODE(parent_metadata.st_mode) != 0o700
-        ):
-            raise InfrastructureUnavailable(
-                "이미지 크기 증거의 상위 경로는 운영자 소유 0700 "
-                "실제 디렉터리여야 합니다."
-            )
+        parent = validate_operator_directory(
+            path.parent,
+            "이미지 크기 증거 상위 경로",
+        )
+        path = parent / path.name
         flags = os.O_RDONLY
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
@@ -540,8 +543,8 @@ def load_image_size_evidence(path: Path) -> ImageSizeEvidence:
         not is_named_image_digest(evidence.submitted_digest)
         or _LOCAL_IMAGE_ID.fullmatch(evidence.selected_manifest_digest) is None
         or _LOCAL_IMAGE_ID.fullmatch(evidence.config_digest) is None
-        or evidence.operating_system != "linux"
-        or evidence.architecture != "amd64"
+        or evidence.operating_system != OFFICIAL_CONTAINER_OS
+        or evidence.architecture != OFFICIAL_CONTAINER_ARCHITECTURE
         or evidence.oci_layer_measurement_method
         != OCI_LAYER_MEASUREMENT_METHOD
         or evidence.rootfs_measurement_method != ROOTFS_MEASUREMENT_METHOD
@@ -590,8 +593,8 @@ def validate_image_size_evidence(
         }
         or evidence.operating_system != operating_system
         or evidence.architecture != architecture
-        or operating_system != "linux"
-        or architecture != "amd64"
+        or operating_system != OFFICIAL_CONTAINER_OS
+        or architecture != OFFICIAL_CONTAINER_ARCHITECTURE
     ):
         raise InfrastructureUnavailable(
             "크기 증거와 제출 다이제스트·로컬 이미지 ID·플랫폼의 "
@@ -603,13 +606,14 @@ def validate_image_size_evidence(
         > limits.oci_compressed_image_bytes
     ):
         raise ImageLimitExceeded(
-            "선택한 linux/amd64 OCI 매니페스트의 압축 계층 합계가 "
-            "Phase C 잠정 이미지 한도를 초과합니다."
+            f"선택한 {OFFICIAL_CONTAINER_PLATFORM} OCI 매니페스트의 "
+            "압축 계층 합계가 "
+            "공식 이미지 한도를 초과합니다."
         )
     if evidence.rootfs_apparent_bytes > limits.rootfs_apparent_bytes:
         raise ImageLimitExceeded(
-            "병합된 linux/amd64 rootfs의 겉보기 크기가 "
-            "Phase C 잠정 이미지 한도를 초과합니다."
+            f"병합된 {OFFICIAL_CONTAINER_PLATFORM} rootfs의 겉보기 크기가 "
+            "공식 이미지 한도를 초과합니다."
         )
 
 
@@ -932,6 +936,17 @@ def _run_prepared_router_once(
             f"운영자가 이전 출력 파일을 정리할 수 없음: {exc}",
         )
 
+    measurement_started_ns = time.perf_counter_ns()
+
+    def measured(result: AttemptResult) -> AttemptResult:
+        return replace(
+            result,
+            measurement_elapsed_ns=max(
+                0,
+                time.perf_counter_ns() - measurement_started_ns,
+            ),
+        )
+
     try:
         process = subprocess.Popen(
             arguments,
@@ -940,9 +955,11 @@ def _run_prepared_router_once(
             start_new_session=True,
         )
     except OSError as exc:
-        return AttemptResult(
-            AttemptKind.INFRASTRUCTURE_FAILURE,
-            f"운영자 실행 환경에서 프로세스를 시작할 수 없음: {exc}",
+        return measured(
+            AttemptResult(
+                AttemptKind.INFRASTRUCTURE_FAILURE,
+                f"운영자 실행 환경에서 프로세스를 시작할 수 없음: {exc}",
+            )
         )
 
     selector = selectors.DefaultSelector()
@@ -963,11 +980,13 @@ def _run_prepared_router_once(
         selector.close()
         process.stdout.close()
         process.stderr.close()
-        return AttemptResult(
-            AttemptKind.INFRASTRUCTURE_FAILURE,
-            f"운영자가 실행 로그 파이프를 준비할 수 없음: {exc}",
-            returncode=process.returncode,
-            operator_terminated=True,
+        return measured(
+            AttemptResult(
+                AttemptKind.INFRASTRUCTURE_FAILURE,
+                f"운영자가 실행 로그 파이프를 준비할 수 없음: {exc}",
+                returncode=process.returncode,
+                operator_terminated=True,
+            )
         )
 
     deadline = time.monotonic() + timeout_seconds
@@ -1008,105 +1027,125 @@ def _run_prepared_router_once(
     if failure_detail is not None:
         _terminate_process_group(process, termination_grace_seconds)
         stdout, stderr = _finalize_pipe_capture(selector, process, captures)
-        return AttemptResult(
-            failure_kind,
-            failure_detail,
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
-            timed_out=timed_out,
-            operator_terminated=True,
+        return measured(
+            AttemptResult(
+                failure_kind,
+                failure_detail,
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                timed_out=timed_out,
+                operator_terminated=True,
+            )
         )
 
     stdout, stderr = _finalize_pipe_capture(selector, process, captures)
     if any(capture.emission_exceeded for capture in captures.values()):
-        return AttemptResult(
-            AttemptKind.EXECUTION_FAILURE,
-            (
-                "표준 출력 또는 표준 오류가 각각 "
-                f"{max_log_emitted_bytes}바이트인 방출 한도를 넘었습니다."
-            ),
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
-        )
-    if process.returncode != 0:
-        return AttemptResult(
-            AttemptKind.EXECUTION_FAILURE,
-            f"비정상 종료 코드: {process.returncode}",
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
-        )
-    if post_exit is not None:
-        post_result = post_exit()
-        if post_result is not None:
-            return replace(
-                post_result,
+        return measured(
+            AttemptResult(
+                AttemptKind.EXECUTION_FAILURE,
+                (
+                    "표준 출력 또는 표준 오류가 각각 "
+                    f"{max_log_emitted_bytes}바이트인 방출 한도를 넘었습니다."
+                ),
                 returncode=process.returncode,
                 stdout=stdout,
                 stderr=stderr,
             )
+        )
+    if process.returncode != 0:
+        return measured(
+            AttemptResult(
+                AttemptKind.EXECUTION_FAILURE,
+                f"비정상 종료 코드: {process.returncode}",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+            )
+        )
+    if post_exit is not None:
+        post_result = post_exit()
+        if post_result is not None:
+            return measured(
+                replace(
+                    post_result,
+                    returncode=process.returncode,
+                    stdout=stdout,
+                    stderr=stderr,
+                )
+            )
     if output_path.is_symlink() or not output_path.is_file():
-        return AttemptResult(
-            AttemptKind.EXECUTION_FAILURE,
-            "출력 파일이 생성되지 않았습니다.",
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
+        return measured(
+            AttemptResult(
+                AttemptKind.EXECUTION_FAILURE,
+                "출력 파일이 생성되지 않았습니다.",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+            )
         )
     try:
         output_size = output_path.stat().st_size
     except OSError as exc:
-        return AttemptResult(
-            AttemptKind.INFRASTRUCTURE_FAILURE,
-            f"운영자가 출력 파일을 검사할 수 없음: {exc}",
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
+        return measured(
+            AttemptResult(
+                AttemptKind.INFRASTRUCTURE_FAILURE,
+                f"운영자가 출력 파일을 검사할 수 없음: {exc}",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+            )
         )
     if output_size > max_output_bytes:
-        return AttemptResult(
-            AttemptKind.EXECUTION_FAILURE,
-            f"출력 파일이 {max_output_bytes}바이트 한도를 넘었습니다.",
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
-            output_bytes=output_size,
+        return measured(
+            AttemptResult(
+                AttemptKind.EXECUTION_FAILURE,
+                f"출력 파일이 {max_output_bytes}바이트 한도를 넘었습니다.",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                output_bytes=output_size,
+            )
         )
     try:
         output_sha256 = hashlib.sha256(output_path.read_bytes()).hexdigest()
     except OSError as exc:
-        return AttemptResult(
-            AttemptKind.INFRASTRUCTURE_FAILURE,
-            f"운영자가 출력 파일의 SHA-256을 계산할 수 없음: {exc}",
-            returncode=process.returncode,
-            stdout=stdout,
-            stderr=stderr,
-            output_bytes=output_size,
+        return measured(
+            AttemptResult(
+                AttemptKind.INFRASTRUCTURE_FAILURE,
+                f"운영자가 출력 파일의 SHA-256을 계산할 수 없음: {exc}",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                output_bytes=output_size,
+            )
         )
     try:
         submission = load_submission(output_path)
         validate_runtime_submission(inputs, submission, policy, tier)
     except (OSError, ProtocolError) as exc:
-        return AttemptResult(
-            AttemptKind.EXECUTION_FAILURE,
-            f"출력 검증 실패: {exc}",
+        return measured(
+            AttemptResult(
+                AttemptKind.EXECUTION_FAILURE,
+                f"출력 검증 실패: {exc}",
+                returncode=process.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                output_bytes=output_size,
+                output_sha256=output_sha256,
+            )
+        )
+    return measured(
+        AttemptResult(
+            AttemptKind.VALID,
+            "유효한 제출 파일",
+            submission=submission,
             returncode=process.returncode,
             stdout=stdout,
             stderr=stderr,
             output_bytes=output_size,
             output_sha256=output_sha256,
         )
-    return AttemptResult(
-        AttemptKind.VALID,
-        "유효한 제출 파일",
-        submission=submission,
-        returncode=process.returncode,
-        stdout=stdout,
-        stderr=stderr,
-        output_bytes=output_size,
-        output_sha256=output_sha256,
     )
 
 
@@ -2014,6 +2053,110 @@ def _resource_lock_path(output_directory: Path) -> Path:
     return output_directory / RESOURCE_LOCK_NAME
 
 
+def validate_trusted_directory_ancestors(directory: Path, label: str) -> Path:
+    """Resolve a directory and require a non-replaceable trusted ancestry."""
+
+    try:
+        canonical = directory.resolve(strict=True)
+    except OSError as exc:
+        raise InfrastructureUnavailable(
+            f"{label}의 실제 경로를 확인할 수 없습니다: {exc}"
+        ) from exc
+
+    trusted_owners = {0, os.geteuid()}
+    ancestors = (*reversed(canonical.parents), canonical)
+    for ancestor in ancestors:
+        try:
+            metadata = ancestor.lstat()
+        except OSError as exc:
+            raise InfrastructureUnavailable(
+                f"{label}의 상위 경로를 확인할 수 없습니다: "
+                f"{ancestor}: {exc}"
+            ) from exc
+        mode = stat.S_IMODE(metadata.st_mode)
+        if (
+            not stat.S_ISDIR(metadata.st_mode)
+            or metadata.st_uid not in trusted_owners
+        ):
+            raise InfrastructureUnavailable(
+                f"{label}의 상위 경로는 root 또는 현재 운영자 "
+                f"소유의 실제 디렉터리여야 합니다: {ancestor}"
+            )
+        if mode & 0o022 and not mode & stat.S_ISVTX:
+            raise InfrastructureUnavailable(
+                f"{label}의 group/other 쓰기 가능 상위 경로는 "
+                f"sticky bit가 필요합니다: {ancestor}"
+            )
+    return canonical
+
+
+def validate_operator_directory(directory: Path, label: str) -> Path:
+    """Return one canonical operator-owned 0700 directory."""
+
+    canonical = validate_trusted_directory_ancestors(directory, label)
+    try:
+        metadata = canonical.lstat()
+    except OSError as exc:
+        raise InfrastructureUnavailable(
+            f"{label}를 확인할 수 없습니다: {exc}"
+        ) from exc
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != os.geteuid()
+        or stat.S_IMODE(metadata.st_mode) != 0o700
+    ):
+        raise InfrastructureUnavailable(
+            f"{label}는 운영자 소유 권한 0700 디렉터리여야 합니다."
+        )
+    return canonical
+
+
+def prepare_operator_directory(
+    directory: Path,
+    label: str,
+    *,
+    parents: bool = False,
+) -> Path:
+    """Create missing private components below one trusted canonical parent."""
+
+    try:
+        prospective = directory.resolve(strict=False)
+    except OSError as exc:
+        raise InfrastructureUnavailable(
+            f"{label}의 실제 경로를 확인할 수 없습니다: {exc}"
+        ) from exc
+    if prospective.exists():
+        return validate_operator_directory(prospective, label)
+
+    missing = []
+    existing = prospective
+    while not existing.exists():
+        if existing == existing.parent:
+            raise InfrastructureUnavailable(
+                f"{label}의 기존 상위 경로를 찾을 수 없습니다."
+            )
+        missing.append(existing.name)
+        existing = existing.parent
+    if not parents and len(missing) != 1:
+        raise InfrastructureUnavailable(
+            f"{label}의 바로 위 디렉터리가 존재해야 합니다."
+        )
+
+    current = validate_trusted_directory_ancestors(existing, label)
+    for name in reversed(missing):
+        candidate = current / name
+        try:
+            candidate.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            raise InfrastructureUnavailable(
+                f"{label}를 준비할 수 없습니다: {exc}"
+            ) from exc
+        current = validate_operator_directory(candidate, label)
+    return current
+
+
 @contextmanager
 def _exclusive_resource_lock(output_directory: Path) -> Iterator[None]:
     path = _resource_lock_path(output_directory)
@@ -2053,15 +2196,15 @@ def _exclusive_resource_lock(output_directory: Path) -> Iterator[None]:
 
 
 @contextmanager
-def exclusive_evaluation_lock(output_directory: Path) -> Iterator[None]:
+def exclusive_evaluation_lock(output_directory: Path) -> Iterator[Path]:
     """Serialize one complete official evaluation rooted at a directory."""
 
-    if not output_directory.is_dir():
-        raise InfrastructureUnavailable(
-            "운영자 평가 출력 디렉터리가 존재하지 않습니다."
-        )
+    output_directory = validate_operator_directory(
+        output_directory,
+        "운영자 평가 출력 디렉터리",
+    )
     with _exclusive_resource_lock(output_directory):
-        yield
+        yield output_directory
 
 
 def _journal_to_dict(journal: _ResourceJournal) -> Dict[str, Any]:
@@ -2414,8 +2557,10 @@ def reconcile_pending_runtime_resources(
 
     if not runtime_command:
         raise ValueError("컨테이너 실행 명령은 비어 있을 수 없습니다.")
-    if not output_directory.is_dir():
-        raise ValueError("운영자 출력 디렉터리가 존재하지 않습니다.")
+    output_directory = validate_operator_directory(
+        output_directory,
+        "운영자 출력 디렉터리",
+    )
     with _exclusive_resource_lock(output_directory):
         return _reconcile_resource_journal(
             runtime_command,
@@ -2433,10 +2578,10 @@ def require_no_pending_runtime_resources(
     if not runtime_command:
         raise ValueError("컨테이너 실행 명령은 비어 있을 수 없습니다.")
     for output_directory in output_directories:
-        if not output_directory.is_dir():
-            raise InfrastructureUnavailable(
-                "운영자 하위 출력 디렉터리가 존재하지 않습니다."
-            )
+        output_directory = validate_operator_directory(
+            output_directory,
+            "운영자 하위 출력 디렉터리",
+        )
         journal = _load_resource_journal(output_directory)
         if journal is None:
             continue
@@ -2544,9 +2689,6 @@ def _run_isolated_container_once_locked(
             dir=output_directory,
         ) as temporary:
             attempt_directory = Path(temporary)
-            attempt_directory.chmod(0o777)
-            attempt_output_path = attempt_directory / final_output_path.name
-            staged_helper_path = attempt_directory / OPERATOR_HELPER_PATH.name
             with _managed_output_cleanup(
                 runtime_command,
                 helper_name=helper_name,
@@ -2556,9 +2698,25 @@ def _run_isolated_container_once_locked(
             ) as cleanup_state:
                 result: AttemptResult
                 try:
+                    attempt_directory = validate_operator_directory(
+                        attempt_directory,
+                        "운영자 시도 디렉터리",
+                    )
+                    attempt_output_path = (
+                        attempt_directory / final_output_path.name
+                    )
+                    staged_helper_path = (
+                        attempt_directory / OPERATOR_HELPER_PATH.name
+                    )
                     shutil.copyfile(OPERATOR_HELPER_PATH, staged_helper_path)
                     staged_helper_path.chmod(0o444)
+                    # The helper UID needs a writable bind target. Copy the
+                    # trusted script while the directory is private, then
+                    # expose only a sticky, non-listable dropbox.
+                    attempt_directory.chmod(0o1733)
                     workspace_error = None
+                except InfrastructureUnavailable as exc:
+                    workspace_error = str(exc)
                 except OSError as exc:
                     workspace_error = (
                         f"운영자 출력 도우미를 준비할 수 없음: {exc}"
@@ -2822,10 +2980,15 @@ def run_isolated_container_once(
 
     if not runtime_command:
         raise ValueError("컨테이너 실행 명령은 비어 있을 수 없습니다.")
-    if not output_directory.is_dir():
+    try:
+        output_directory = validate_operator_directory(
+            output_directory,
+            "운영자 출력 디렉터리",
+        )
+    except InfrastructureUnavailable as exc:
         return AttemptResult(
             AttemptKind.INFRASTRUCTURE_FAILURE,
-            f"운영자 출력 디렉터리가 존재하지 않음: {output_directory}",
+            str(exc),
         )
     try:
         with _exclusive_resource_lock(output_directory):

@@ -18,6 +18,7 @@ import unittest
 from unittest import mock
 
 from ossp_router.image_evidence import (
+    _BoundedExportReader,
     _measure_export_tar,
     generate_image_size_evidence,
     main as image_evidence_main,
@@ -34,11 +35,12 @@ from ossp_router.orchestrator import (
 )
 from ossp_router.runtime import (
     IMAGE_SIZE_EVIDENCE_MAX_BYTES,
-    PHASE_C_CANDIDATE_LIMITS,
+    OFFICIAL_RESOURCE_LIMITS,
     RESOURCE_JOURNAL_NAME,
     AttemptKind,
     AttemptResult,
     DeclaredVolumeNotAllowed,
+    ImageLimitExceeded,
     ImageSizeEvidence,
     InfrastructureUnavailable,
     ResourceLockUnavailable,
@@ -57,11 +59,13 @@ from ossp_router.runtime import (
     inspect_image_runtime_metadata,
     inspect_runtime_daemon_id,
     load_image_size_evidence,
+    prepare_operator_directory,
     require_no_pending_runtime_resources,
     run_isolated_container_once,
     run_router_once,
     validate_host_core_dump_policy,
     validate_image_runtime_configuration,
+    validate_operator_directory,
 )
 
 
@@ -90,7 +94,7 @@ def _write_oci_blob(layout: pathlib.Path, payload: bytes) -> str:
     return "sha256:" + digest
 
 
-def _make_linux_amd64_oci_layout(
+def _make_linux_arm64_oci_layout(
     target: pathlib.Path,
     *,
     declared_volume: bool = False,
@@ -100,7 +104,7 @@ def _make_linux_amd64_oci_layout(
     (layout / "oci-layout").write_bytes(
         _json_bytes({"imageLayoutVersion": "1.0.0"})
     )
-    config_value = {"architecture": "amd64", "os": "linux"}
+    config_value = {"architecture": "arm64", "os": "linux"}
     if declared_volume:
         config_value["config"] = {
             "Volumes": {"/participant-controlled-secret-path": {}}
@@ -139,7 +143,7 @@ def _make_linux_amd64_oci_layout(
                     ),
                     "digest": manifest_digest,
                     "size": len(manifest),
-                    "platform": {"os": "linux", "architecture": "amd64"},
+                    "platform": {"os": "linux", "architecture": "arm64"},
                 }
             ],
         }
@@ -180,6 +184,27 @@ def _docker_integration_enabled() -> bool:
 
 
 class RuntimeValidationTest(unittest.TestCase):
+    def test_export_stream_limit_keeps_preflight_classification_after_exit(
+        self,
+    ) -> None:
+        stream = mock.Mock()
+        stream.read.return_value = b"x"
+        process = mock.Mock(pid=12345)
+        reader = _BoundedExportReader(stream, process)
+        with mock.patch(
+            "ossp_router.image_evidence._MAX_EXPORT_STREAM_BYTES",
+            0,
+        ), mock.patch(
+            "ossp_router.image_evidence.os.killpg",
+            side_effect=ProcessLookupError,
+        ) as kill:
+            with self.assertRaisesRegex(
+                ImageLimitExceeded,
+                "스트림",
+            ):
+                reader.read()
+        kill.assert_called_once_with(12345, signal.SIGKILL)
+
     def test_image_evidence_cli_classifies_declared_volume_as_preflight(
         self,
     ) -> None:
@@ -250,13 +275,13 @@ class RuntimeValidationTest(unittest.TestCase):
                     _measure_export_tar(
                         ("docker",),
                         "registry.example/router@sha256:" + "b" * 64,
-                        "linux/amd64",
+                        "linux/arm64",
                         journal,
                     )
                 self.assertFalse(journal.exists())
         create = next(call for call in calls if "create" in call)
         self.assertEqual(
-            ["--platform", "linux/amd64"],
+            ["--platform", "linux/arm64"],
             create[create.index("create") + 1:create.index("--name")],
         )
         self.assertIn(
@@ -293,7 +318,7 @@ class RuntimeValidationTest(unittest.TestCase):
                     _measure_export_tar(
                         ("docker",),
                         "registry.example/router@sha256:" + "b" * 64,
-                        "linux/amd64",
+                        "linux/arm64",
                         journal,
                     )
             value = json.loads(journal.read_text(encoding="utf-8"))
@@ -375,7 +400,7 @@ class RuntimeValidationTest(unittest.TestCase):
                     _measure_export_tar(
                         ("docker",),
                         "registry.example/router@sha256:" + "b" * 64,
-                        "linux/amd64",
+                        "linux/arm64",
                         journal,
                     )
             value = json.loads(journal.read_text(encoding="utf-8"))
@@ -490,7 +515,7 @@ class RuntimeValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             target = pathlib.Path(temporary)
             submitted, manifest_digest, config_digest, layout = (
-                _make_linux_amd64_oci_layout(target)
+                _make_linux_arm64_oci_layout(target)
             )
             measured_manifest, measured_config, compressed = (
                 measure_oci_layout(layout, submitted)
@@ -503,7 +528,7 @@ class RuntimeValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             target = pathlib.Path(temporary)
             submitted, _manifest, _config, layout = (
-                _make_linux_amd64_oci_layout(target)
+                _make_linux_arm64_oci_layout(target)
             )
             layer = b"bounded-compressed-layer"
             layer_path = (
@@ -525,7 +550,7 @@ class RuntimeValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             target = pathlib.Path(temporary)
             submitted, _manifest, _config, layout = (
-                _make_linux_amd64_oci_layout(
+                _make_linux_arm64_oci_layout(
                     target,
                     declared_volume=True,
                 )
@@ -550,7 +575,7 @@ class RuntimeValidationTest(unittest.TestCase):
                     target = root / observed_id_kind
                     target.mkdir()
                     submitted, manifest_digest, config_digest, layout = (
-                        _make_linux_amd64_oci_layout(target)
+                        _make_linux_arm64_oci_layout(target)
                     )
                     observed_id = (
                         config_digest
@@ -561,7 +586,7 @@ class RuntimeValidationTest(unittest.TestCase):
                         "Id": observed_id,
                         "RepoDigests": [submitted],
                         "Os": "linux",
-                        "Architecture": "amd64",
+                        "Architecture": "arm64",
                         "Config": {"Volumes": None},
                     }
                     measured = []
@@ -584,10 +609,10 @@ class RuntimeValidationTest(unittest.TestCase):
                     inspect.assert_called_once_with(
                         ("docker",),
                         submitted,
-                        platform="linux/amd64",
+                        platform="linux/arm64",
                     )
                     self.assertEqual(
-                        [(("docker",), submitted, "linux/amd64")],
+                        [(("docker",), submitted, "linux/arm64")],
                         measured,
                     )
                     self.assertEqual(
@@ -600,7 +625,7 @@ class RuntimeValidationTest(unittest.TestCase):
                     evidence_directory = target / "evidence"
                     evidence_directory.mkdir(mode=0o700)
                     evidence_path = (
-                        evidence_directory / "linux-amd64.json"
+                        evidence_directory / "linux-arm64.json"
                     )
                     written_sha256 = write_image_size_evidence(
                         evidence_path,
@@ -629,7 +654,7 @@ class RuntimeValidationTest(unittest.TestCase):
             "selected_manifest_digest": "sha256:" + "b" * 64,
             "config_digest": "sha256:" + "c" * 64,
             "os": "linux",
-            "architecture": "amd64",
+            "architecture": "arm64",
             "oci_compressed_layer_bytes": 123,
             "rootfs_apparent_bytes": 456,
             "oci_layer_measurement_method": (
@@ -704,7 +729,7 @@ class RuntimeValidationTest(unittest.TestCase):
                         "selected_manifest_digest": "sha256:" + "b" * 64,
                         "config_digest": "sha256:" + "c" * 64,
                         "os": "linux",
-                        "architecture": "amd64",
+                        "architecture": "arm64",
                         "oci_compressed_layer_bytes": 1,
                         "rootfs_apparent_bytes": 1,
                         "oci_layer_measurement_method": (
@@ -743,7 +768,7 @@ class RuntimeValidationTest(unittest.TestCase):
             layout_root = parent / "layout-root"
             layout_root.mkdir()
             submitted, _manifest, _config, layout = (
-                _make_linux_amd64_oci_layout(layout_root)
+                _make_linux_arm64_oci_layout(layout_root)
             )
             (layout / "index.json").write_bytes(deeply_nested)
             with self.assertRaisesRegex(
@@ -1060,8 +1085,8 @@ class RuntimeValidationTest(unittest.TestCase):
         self.assertNotIn("pip install", text)
         self.assertNotRegex(text, r"\b(?:ADD|curl|wget)\b")
 
-    def test_phase_c_candidate_limits_match_report_and_runtime_docs(self) -> None:
-        limits = PHASE_C_CANDIDATE_LIMITS
+    def test_official_limits_match_report_and_runtime_docs(self) -> None:
+        limits = OFFICIAL_RESOURCE_LIMITS
         self.assertEqual(2, limits.cpu_cores)
         self.assertEqual(120, limits.wall_time_seconds)
         self.assertEqual(2 * 1024**3, limits.memory_bytes)
@@ -1080,7 +1105,10 @@ class RuntimeValidationTest(unittest.TestCase):
         )
         proposal = report["resource_limit_proposal"]
         self.assertEqual(3, report["schema_version"])
-        self.assertEqual("provisional-candidate-screening", proposal["status"])
+        self.assertEqual(
+            "final-frozen",
+            proposal["status"],
+        )
         self.assertEqual("per-tier-container-run", proposal["scope"])
         self.assertEqual(limits.cpu_cores, proposal["cpu_cores"])
         self.assertEqual(
@@ -1119,9 +1147,23 @@ class RuntimeValidationTest(unittest.TestCase):
             proposal["rootfs_apparent_limit_bytes"],
         )
         platform_proposal = proposal["platform_proposal"]
-        self.assertEqual("provisional-not-final", platform_proposal["status"])
-        self.assertFalse(platform_proposal["native_benchmark_completed"])
-        self.assertIsNone(platform_proposal["minimum_cpu_instruction_set"])
+        self.assertEqual("final", platform_proposal["status"])
+        self.assertTrue(
+            platform_proposal[
+                "apple_silicon_colima_benchmark_completed"
+            ]
+        )
+        self.assertEqual("arm64", platform_proposal["architecture"])
+        self.assertTrue(
+            proposal["validation"][
+                "representative_router_validation_completed"
+            ]
+        )
+        self.assertTrue(
+            proposal["validation"][
+                "final_runtime_boundary_validation_completed"
+            ]
+        )
         self.assertEqual("arm64", report["environment"]["machine"])
 
         runtime_text = (ROOT / "docs/RUNTIME.md").read_text(encoding="utf-8")
@@ -1131,10 +1173,11 @@ class RuntimeValidationTest(unittest.TestCase):
             "--memory-swap 2g",
             "--pids-limit 32",
             "size=256m",
-            "등급별 잠정 실행 시간 120초",
+            "등급별 실행 시간 120초",
         ):
             self.assertIn(phrase, runtime_text)
-        self.assertRegex(runtime_text, r"실제\(native\) Linux\s+amd64")
+        self.assertIn("최종 자원 한도", runtime_text)
+        self.assertIn("Apple Silicon 장비의 Colima Linux VM", runtime_text)
 
     def test_isolated_container_command_uses_candidate_profile(self) -> None:
         command = build_isolated_container_command(
@@ -1220,10 +1263,10 @@ class RuntimeValidationTest(unittest.TestCase):
             container_name="ossp-router-participant-platform",
             attempt_token="c" * 32,
             tier="fast",
-            platform="linux/amd64",
+            platform="linux/arm64",
         )
         self.assertEqual(
-            ["--platform", "linux/amd64"],
+            ["--platform", "linux/arm64"],
             command[
                 command.index("--label") + 2:command.index("--network")
             ],
@@ -1303,7 +1346,7 @@ class RuntimeValidationTest(unittest.TestCase):
                 b'"sha256:' + b"a" * 64 + b'"\n'
                 b'["registry.example/router@sha256:' + b"b" * 64 + b'"]\n'
                 b'"linux"\n'
-                b'"amd64"\n'
+                b'"arm64"\n'
                 b"true\n"
             ),
             b"",
@@ -1315,7 +1358,7 @@ class RuntimeValidationTest(unittest.TestCase):
             metadata = inspect_image_runtime_metadata(
                 ("docker",),
                 "sha256:" + "a" * 64,
-                platform="linux/amd64",
+                platform="linux/arm64",
             )
         self.assertTrue(metadata["Config"]["Volumes"])
         template = run.call_args.args[0][
@@ -1325,7 +1368,7 @@ class RuntimeValidationTest(unittest.TestCase):
         self.assertNotIn('json (index .Config "Volumes")', template)
         command = run.call_args.args[0]
         self.assertEqual(
-            ["--platform", "linux/amd64"],
+            ["--platform", "linux/arm64"],
             command[
                 command.index("inspect") + 1:command.index("--format")
             ],
@@ -1538,8 +1581,8 @@ class RuntimeValidationTest(unittest.TestCase):
     def test_sibling_pending_journal_blocks_before_runtime_mutation(self) -> None:
         official = self.target / "official"
         audit = self.target / "audit"
-        official.mkdir()
-        audit.mkdir()
+        official.mkdir(mode=0o700)
+        audit.mkdir(mode=0o700)
         token = "c" * 32
         _write_resource_journal(
             audit,
@@ -1653,6 +1696,142 @@ class RuntimeValidationTest(unittest.TestCase):
         self.assertEqual(AttemptKind.INFRASTRUCTURE_FAILURE, result.kind)
         self.assertFalse(result.cleanup_pending)
         create.assert_not_called()
+
+    def test_attempt_workspace_stages_helper_before_opening_sticky_dropbox(
+        self,
+    ) -> None:
+        observed = {}
+        real_copyfile = shutil.copyfile
+
+        def checked_copy(source, destination):
+            destination = pathlib.Path(destination)
+            observed["mode_during_copy"] = (
+                destination.parent.stat().st_mode & 0o7777
+            )
+            return real_copyfile(source, destination)
+
+        def reject_helper_start(_runtime, **kwargs):
+            directory = kwargs["result_directory"]
+            helper = directory / "operator_helper.py"
+            observed["mode_at_mount"] = directory.stat().st_mode & 0o7777
+            observed["helper_mode"] = helper.stat().st_mode & 0o777
+            observed["helper_uid"] = helper.stat().st_uid
+            return "test stop before participant launch"
+
+        with mock.patch(
+            "ossp_router.runtime.validate_image_runtime_configuration",
+            return_value=None,
+        ), mock.patch(
+            "ossp_router.runtime.inspect_runtime_daemon_id",
+            return_value=TEST_DAEMON_ID,
+        ), mock.patch(
+            "ossp_router.runtime.shutil.copyfile",
+            side_effect=checked_copy,
+        ), mock.patch(
+            "ossp_router.runtime._create_output_volume",
+            return_value=None,
+        ), mock.patch(
+            "ossp_router.runtime._start_output_helper",
+            side_effect=reject_helper_start,
+        ), mock.patch(
+            "ossp_router.runtime._remove_output_workspace",
+            return_value=(),
+        ):
+            result = run_isolated_container_once(
+                ("docker",),
+                image="sha256:" + "a" * 64,
+                inputs=self.inputs,
+                policy=self.policy,
+                input_path=self.input_path,
+                output_directory=self.target,
+                tier="fast",
+            )
+
+        self.assertEqual(AttemptKind.INFRASTRUCTURE_FAILURE, result.kind)
+        self.assertEqual(0o700, observed["mode_during_copy"])
+        self.assertEqual(0o1733, observed["mode_at_mount"])
+        self.assertEqual(0o444, observed["helper_mode"])
+        self.assertEqual(os.geteuid(), observed["helper_uid"])
+
+    def test_operator_directory_rejects_nonsticky_writable_ancestor(
+        self,
+    ) -> None:
+        shared = self.target / "shared-parent"
+        shared.mkdir(mode=0o700)
+        shared.chmod(0o777)
+        output_directory = shared / "operator-output"
+        output_directory.mkdir(mode=0o700)
+        with self.assertRaisesRegex(
+            InfrastructureUnavailable,
+            "sticky bit",
+        ):
+            validate_operator_directory(
+                output_directory,
+                "test operator directory",
+            )
+
+    def test_operator_directory_allows_sticky_writable_ancestor(self) -> None:
+        shared = self.target / "sticky-parent"
+        shared.mkdir(mode=0o700)
+        shared.chmod(0o1777)
+        output_directory = shared / "operator-output"
+        output_directory.mkdir(mode=0o700)
+        self.assertEqual(
+            output_directory.resolve(),
+            validate_operator_directory(
+                output_directory,
+                "test operator directory",
+            ),
+        )
+
+    def test_operator_directory_returns_canonical_symlink_target(self) -> None:
+        canonical = self.target / "canonical-output"
+        canonical.mkdir(mode=0o700)
+        alias = self.target / "output-alias"
+        alias.symlink_to(canonical, target_is_directory=True)
+        self.assertEqual(
+            canonical.resolve(),
+            validate_operator_directory(alias, "test operator directory"),
+        )
+
+    def test_prepare_operator_directory_creates_below_canonical_alias(
+        self,
+    ) -> None:
+        canonical_parent = self.target / "canonical-parent"
+        canonical_parent.mkdir(mode=0o700)
+        alias = self.target / "parent-alias"
+        alias.symlink_to(canonical_parent, target_is_directory=True)
+        prepared = prepare_operator_directory(
+            alias / "nested" / "run",
+            "test operator directory",
+            parents=True,
+        )
+        self.assertEqual(
+            (canonical_parent / "nested" / "run").resolve(),
+            prepared,
+        )
+        self.assertEqual(0o700, prepared.stat().st_mode & 0o777)
+        self.assertEqual(0o700, prepared.parent.stat().st_mode & 0o777)
+
+    def test_isolated_runtime_rejects_nonprivate_output_directory(self) -> None:
+        output_directory = self.target / "unsafe-output"
+        output_directory.mkdir(mode=0o755)
+        output_directory.chmod(0o755)
+        with mock.patch(
+            "ossp_router.runtime.validate_image_runtime_configuration"
+        ) as preflight:
+            result = run_isolated_container_once(
+                ("docker",),
+                image="sha256:" + "a" * 64,
+                inputs=self.inputs,
+                policy=self.policy,
+                input_path=self.input_path,
+                output_directory=output_directory,
+                tier="fast",
+            )
+        self.assertEqual(AttemptKind.INFRASTRUCTURE_FAILURE, result.kind)
+        self.assertIn("0700", result.detail)
+        preflight.assert_not_called()
 
     def test_uncertain_workspace_creation_keeps_journal(self) -> None:
         with mock.patch(
@@ -1807,7 +1986,7 @@ class RuntimeValidationTest(unittest.TestCase):
             encoding="utf-8",
         )
         output_directory = self.target / "container-125-output"
-        output_directory.mkdir()
+        output_directory.mkdir(mode=0o700)
         stale_output = output_directory / "submission.json"
         stale_output.write_text('{"stale":true}', encoding="utf-8")
         with mock.patch(
@@ -2040,7 +2219,7 @@ class RuntimeValidationTest(unittest.TestCase):
             encoding="utf-8",
         )
         output_directory = self.target / "participant-125-output"
-        output_directory.mkdir()
+        output_directory.mkdir(mode=0o700)
         with mock.patch(
             "ossp_router.runtime.validate_host_core_dump_policy",
             return_value=None,
@@ -2069,7 +2248,7 @@ class RuntimeValidationTest(unittest.TestCase):
 
     def test_unexpected_runner_error_still_cleans_helper_and_volume(self) -> None:
         output_directory = self.target / "unexpected-error-output"
-        output_directory.mkdir()
+        output_directory.mkdir(mode=0o700)
         with mock.patch(
             "ossp_router.runtime.validate_host_core_dump_policy",
             return_value=None,
@@ -2161,7 +2340,7 @@ class RuntimeValidationTest(unittest.TestCase):
             encoding="utf-8",
         )
         output_directory = self.target / "container-timeout-output"
-        output_directory.mkdir()
+        output_directory.mkdir(mode=0o700)
         with mock.patch(
             "ossp_router.runtime.validate_host_core_dump_policy",
             return_value=None,
@@ -2393,13 +2572,74 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
         self.assertEqual(0, inspected.returncode, inspected.stderr)
         return json.loads(inspected.stdout)[0]
 
-    def test_cached_repository_digest_resolution_uses_linux_amd64(
+    def test_dockerignore_excludes_unlisted_context_files(self) -> None:
+        tag = f"ossp-router-phase-c:{os.getpid()}-context-probe"
+        with tempfile.TemporaryDirectory() as temporary:
+            context = pathlib.Path(temporary)
+            shutil.copyfile(ROOT / ".dockerignore", context / ".dockerignore")
+            source = context / "src/ossp_router"
+            source.mkdir(parents=True)
+            (source / "__init__.py").write_text("", encoding="utf-8")
+            (context / "src/secret.key").write_text("sentinel", encoding="utf-8")
+            (source / ".env").write_text("sentinel", encoding="utf-8")
+            (source / "cache.pyc").write_bytes(b"sentinel")
+            (source / "unlisted.txt").write_text("sentinel", encoding="utf-8")
+
+            container = context / "container"
+            container.mkdir()
+            (container / "entrypoint.py").write_text("", encoding="utf-8")
+            (container / "README.md").write_text("sentinel", encoding="utf-8")
+            (container / ".env").write_text("sentinel", encoding="utf-8")
+            dockerfile = "\n".join(
+                (
+                    f"FROM {self.image_one}",
+                    "COPY src /probe/src",
+                    "COPY container /probe/container",
+                    "RUN test -f /probe/src/ossp_router/__init__.py "
+                    "&& test -f /probe/container/entrypoint.py "
+                    "&& test ! -e /probe/src/secret.key "
+                    "&& test ! -e /probe/src/ossp_router/.env "
+                    "&& test ! -e /probe/src/ossp_router/cache.pyc "
+                    "&& test ! -e /probe/src/ossp_router/unlisted.txt "
+                    "&& test ! -e /probe/container/README.md "
+                    "&& test ! -e /probe/container/.env",
+                    "",
+                )
+            )
+            (container / "Dockerfile").write_text(dockerfile, encoding="utf-8")
+            try:
+                built = subprocess.run(
+                    [
+                        "docker",
+                        "build",
+                        "--pull=false",
+                        "--no-cache",
+                        "--tag",
+                        tag,
+                        "--file",
+                        str(container / "Dockerfile"),
+                        str(context),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, built.returncode, built.stderr)
+            finally:
+                subprocess.run(
+                    ["docker", "image", "rm", "--force", tag],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+
+    def test_cached_repository_digest_resolution_uses_linux_arm64(
         self,
     ) -> None:
         metadata = inspect_image_runtime_metadata(
             ("docker",),
             BASE_REPOSITORY_DIGEST,
-            platform="linux/amd64",
+            platform="linux/arm64",
         )
         evidence = ImageSizeEvidence(
             submitted_digest=BASE_REPOSITORY_DIGEST,
@@ -2424,7 +2664,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
         )
         self.assertTrue(resolved.local_image_id.startswith("sha256:"))
         self.assertEqual("linux", resolved.operating_system)
-        self.assertEqual("amd64", resolved.architecture)
+        self.assertEqual("arm64", resolved.architecture)
         self.assertEqual(
             BASE_REPOSITORY_DIGEST,
             resolved.execution_image_reference,
@@ -2433,8 +2673,8 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
     def test_rootfs_measurement_runs_named_digest_with_explicit_platform(
         self,
     ) -> None:
-        if self._inspect(BASE_REPOSITORY_DIGEST)["Architecture"] != "amd64":
-            self.skipTest("native linux/amd64 image layers are not cached")
+        if self._inspect(BASE_REPOSITORY_DIGEST)["Architecture"] != "arm64":
+            self.skipTest("official linux/arm64 image layers are not cached")
         with tempfile.TemporaryDirectory(
             prefix=".ossp-router-image-measurement-",
             dir=pathlib.Path.home(),
@@ -2445,7 +2685,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             apparent = _measure_export_tar(
                 ("docker",),
                 BASE_REPOSITORY_DIGEST,
-                "linux/amd64",
+                "linux/arm64",
                 journal,
             )
             self.assertGreater(apparent, 0)
@@ -2465,7 +2705,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             input_path = target / "inputs.json"
             output_directory = target / "output"
             shutil.copyfile(ROOT / "data/toy/inputs.json", input_path)
-            output_directory.mkdir()
+            output_directory.mkdir(mode=0o700)
             with self.assertRaisesRegex(ValueError, "VOLUME"):
                 run_isolated_container_once(
                     ("docker",),
@@ -2531,8 +2771,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             input_path = target / "inputs.json"
             output_directory = target / "output"
             shutil.copyfile(ROOT / "data/toy/inputs.json", input_path)
-            output_directory.mkdir()
-            output_directory.chmod(0o777)
+            output_directory.mkdir(mode=0o700)
             inputs = load_input(input_path)
             policy = load_bundled_policy()
             result = run_isolated_container_once(
@@ -2610,8 +2849,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             input_path = target / "inputs.json"
             output_directory = target / "output"
             shutil.copyfile(ROOT / "data/toy/inputs.json", input_path)
-            output_directory.mkdir()
-            output_directory.chmod(0o777)
+            output_directory.mkdir(mode=0o700)
             result = run_isolated_container_once(
                 ("docker",),
                 image=self.chmod_output_image,
@@ -2677,8 +2915,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             input_dir = target / "input"
             output_dir = target / "output"
             shutil.copytree(ROOT / "data/toy", input_dir)
-            output_dir.mkdir()
-            output_dir.chmod(0o777)
+            output_dir.mkdir(mode=0o700)
             inputs = load_input(input_dir / "inputs.json")
             result = run_isolated_container_once(
                 ("docker",),
@@ -2708,8 +2945,7 @@ class ContainerIsolationIntegrationTest(unittest.TestCase):
             policy = load_bundled_policy()
             for tier in ("fast", "balanced"):
                 output_directory = target / tier
-                output_directory.mkdir()
-                output_directory.chmod(0o777)
+                output_directory.mkdir(mode=0o700)
                 result = run_isolated_container_once(
                     ("docker",),
                     image=self.extra_output_image,

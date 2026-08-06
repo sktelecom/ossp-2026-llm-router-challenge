@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Generate bounded operator evidence for one linux/amd64 OCI image."""
+"""Generate bounded operator evidence for the official OCI image platform."""
 
 from __future__ import annotations
 
@@ -27,6 +27,9 @@ from .runtime import (
     DeclaredVolumeNotAllowed,
     IMAGE_SIZE_EVIDENCE_MAX_BYTES,
     OCI_LAYER_MEASUREMENT_METHOD,
+    OFFICIAL_CONTAINER_ARCHITECTURE,
+    OFFICIAL_CONTAINER_OS,
+    OFFICIAL_CONTAINER_PLATFORM,
     PHASE_C_CANDIDATE_LIMITS,
     ROOTFS_MEASUREMENT_METHOD,
     ImageLimitExceeded,
@@ -42,6 +45,7 @@ from .runtime import (
     is_named_image_digest,
     validate_image_configuration,
     validate_image_size_evidence,
+    validate_operator_directory,
 )
 
 
@@ -149,7 +153,7 @@ def _checked_blob(
     return payload
 
 
-def _select_linux_amd64_manifest(
+def _select_official_platform_manifest(
     layout: Path,
     submitted_digest: str,
 ) -> Tuple[str, Mapping[str, Any]]:
@@ -188,18 +192,22 @@ def _select_linux_amd64_manifest(
         platform = descriptor.get("platform")
         if (
             isinstance(platform, Mapping)
-            and platform.get("os") == "linux"
-            and platform.get("architecture") == "amd64"
+            and platform.get("os") == OFFICIAL_CONTAINER_OS
+            and platform.get("architecture") == OFFICIAL_CONTAINER_ARCHITECTURE
             and descriptor.get("mediaType") in _OCI_MANIFEST_MEDIA_TYPES
         ):
             candidates.append(descriptor)
     if len(candidates) != 1:
         raise InfrastructureUnavailable(
-            "linux/amd64 OCI manifest descriptor를 하나로 선택할 수 없습니다."
+            f"{OFFICIAL_CONTAINER_PLATFORM} OCI manifest descriptor를 "
+            "하나로 선택할 수 없습니다."
         )
     selected = candidates[0]
     payload = _checked_blob(layout, selected, _MAX_OCI_METADATA_BYTES)
-    manifest = _decode_json_object(payload, "linux/amd64 manifest")
+    manifest = _decode_json_object(
+        payload,
+        f"{OFFICIAL_CONTAINER_PLATFORM} manifest",
+    )
     return str(selected["digest"]), manifest
 
 
@@ -238,7 +246,7 @@ def measure_oci_layout(
     )
     if layout_marker != {"imageLayoutVersion": "1.0.0"}:
         raise InfrastructureUnavailable("지원하지 않는 OCI layout 버전입니다.")
-    selected_digest, manifest = _select_linux_amd64_manifest(
+    selected_digest, manifest = _select_official_platform_manifest(
         layout,
         submitted_digest,
     )
@@ -249,10 +257,12 @@ def measure_oci_layout(
     config_payload = _checked_blob(layout, config, _MAX_CONFIG_BYTES)
     config_value = _decode_json_object(config_payload, "OCI image config")
     if (
-        config_value.get("os") != "linux"
-        or config_value.get("architecture") != "amd64"
+        config_value.get("os") != OFFICIAL_CONTAINER_OS
+        or config_value.get("architecture") != OFFICIAL_CONTAINER_ARCHITECTURE
     ):
-        raise InfrastructureUnavailable("OCI image config 플랫폼이 linux/amd64가 아닙니다.")
+        raise InfrastructureUnavailable(
+            f"OCI image config 플랫폼이 {OFFICIAL_CONTAINER_PLATFORM}이 아닙니다."
+        )
     runtime_config = config_value.get("config")
     if runtime_config is not None and not isinstance(runtime_config, Mapping):
         raise InfrastructureUnavailable("OCI image runtime config가 객체가 아닙니다.")
@@ -276,7 +286,7 @@ def measure_oci_layout(
         total += size
         if total > PHASE_C_CANDIDATE_LIMITS.oci_compressed_image_bytes:
             raise ImageLimitExceeded(
-                "OCI 압축 계층 합계가 Phase C 잠정 한도를 초과합니다."
+                "OCI 압축 계층 합계가 공식 한도를 초과합니다."
             )
         _checked_blob(
             layout,
@@ -300,12 +310,18 @@ class _BoundedExportReader:
 
     def read(self, size: int = -1) -> bytes:
         if time.monotonic() > self.deadline:
-            os.killpg(self.process.pid, signal.SIGKILL)
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             raise InfrastructureUnavailable("Docker export가 제한 시간을 넘었습니다.")
         chunk = self.stream.read(size)
         self.total += len(chunk)
         if self.total > _MAX_EXPORT_STREAM_BYTES:
-            os.killpg(self.process.pid, signal.SIGKILL)
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             raise ImageLimitExceeded(
                 "Docker export 스트림이 운영자 상한을 초과합니다."
             )
@@ -322,6 +338,7 @@ def _measure_export_tar(
     name = f"ossp-router-image-evidence-{os.getpid()}-{token[:12]}"
     process: Optional[subprocess.Popen[bytes]] = None
     watchdog: Optional[threading.Timer] = None
+    stderr_thread: Optional[threading.Thread] = None
     create_attempted = False
     create_confirmed = False
     create_uncertain = True
@@ -455,7 +472,7 @@ def _measure_export_tar(
                     apparent += member.size
                     if apparent > PHASE_C_CANDIDATE_LIMITS.rootfs_apparent_bytes:
                         raise ImageLimitExceeded(
-                            "rootfs 겉보기 크기가 Phase C 잠정 한도를 초과합니다."
+                            "rootfs 겉보기 크기가 공식 한도를 초과합니다."
                         )
         returncode = process.wait(timeout=5)
         stderr_thread.join(timeout=1)
@@ -478,6 +495,13 @@ def _measure_export_tar(
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 pass
+        if stderr_thread is not None:
+            stderr_thread.join(timeout=1)
+        if process is not None:
+            if process.stdout is not None:
+                process.stdout.close()
+            if process.stderr is not None:
+                process.stderr.close()
         cleanup_error = (
             _cleanup_measurement_container(
                 runtime_command,
@@ -584,18 +608,11 @@ def _write_measurement_journal(
     *,
     replace_existing: bool = False,
 ) -> None:
-    parent = path.parent
-    metadata = parent.lstat()
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or stat.S_ISLNK(metadata.st_mode)
-        or metadata.st_uid != os.geteuid()
-        or stat.S_IMODE(metadata.st_mode) != 0o700
-    ):
-        raise InfrastructureUnavailable(
-            "이미지 측정 저널 상위 경로는 운영자 소유 0700 "
-            "실제 디렉터리여야 합니다."
-        )
+    parent = validate_operator_directory(
+        path.parent,
+        "이미지 측정 저널 상위 경로",
+    )
+    path = parent / path.name
     payload = dumps_json(value).encode("utf-8")
     temporary = parent / f".{path.name}.operator-{secrets.token_hex(8)}"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -647,18 +664,12 @@ def _remove_measurement_journal(path: Path) -> None:
 
 
 def _load_measurement_journal(path: Path) -> Mapping[str, Any]:
-    parent = path.parent
     try:
-        parent_metadata = parent.lstat()
-        if (
-            not stat.S_ISDIR(parent_metadata.st_mode)
-            or stat.S_ISLNK(parent_metadata.st_mode)
-            or parent_metadata.st_uid != os.geteuid()
-            or stat.S_IMODE(parent_metadata.st_mode) != 0o700
-        ):
-            raise InfrastructureUnavailable(
-                "이미지 측정 저널 상위 경로가 안전하지 않습니다."
-            )
+        parent = validate_operator_directory(
+            path.parent,
+            "이미지 측정 저널 상위 경로",
+        )
+        path = parent / path.name
         flags = os.O_RDONLY
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
@@ -743,6 +754,11 @@ def reconcile_measurement_journal(
 ) -> None:
     """Label-check and remove only the resource named by a persisted journal."""
 
+    journal_parent = validate_operator_directory(
+        journal_path.parent,
+        "이미지 측정 저널 상위 경로",
+    )
+    journal_path = journal_parent / journal_path.name
     value = _load_measurement_journal(journal_path)
     if tuple(value["runtime_command"]) != tuple(runtime_command):
         raise InfrastructureUnavailable(
@@ -850,7 +866,7 @@ def generate_image_size_evidence(
     metadata = inspect_image_runtime_metadata(
         runtime_command,
         submitted_digest,
-        platform="linux/amd64",
+        platform=OFFICIAL_CONTAINER_PLATFORM,
     )
     validate_image_configuration(metadata)
     try:
@@ -864,28 +880,36 @@ def generate_image_size_evidence(
         local_id not in {selected_digest, config_digest}
         or not isinstance(repository_digests, list)
         or submitted_digest not in repository_digests
-        or operating_system != "linux"
-        or architecture != "amd64"
+        or operating_system != OFFICIAL_CONTAINER_OS
+        or architecture != OFFICIAL_CONTAINER_ARCHITECTURE
     ):
         raise InfrastructureUnavailable(
-            "OCI layout과 로컬 linux/amd64 이미지의 대응을 확인할 수 없습니다."
+            f"OCI layout과 로컬 {OFFICIAL_CONTAINER_PLATFORM} 이미지의 "
+            "대응을 확인할 수 없습니다."
         )
     if rootfs_measurer is None:
         if resource_journal_path is None:
             raise InfrastructureUnavailable(
                 "Docker rootfs 측정에는 영속 자원 저널 경로가 필요합니다."
             )
+        journal_parent = validate_operator_directory(
+            resource_journal_path.parent,
+            "이미지 측정 저널 상위 경로",
+        )
+        resource_journal_path = (
+            journal_parent / resource_journal_path.name
+        )
         rootfs = _measure_export_tar(
             runtime_command,
             submitted_digest,
-            "linux/amd64",
+            OFFICIAL_CONTAINER_PLATFORM,
             resource_journal_path,
         )
     else:
         rootfs = rootfs_measurer(
             runtime_command,
             submitted_digest,
-            "linux/amd64",
+            OFFICIAL_CONTAINER_PLATFORM,
         )
     provisional = ImageSizeEvidence(
         submitted_digest=submitted_digest,
@@ -937,17 +961,11 @@ def _evidence_to_payload(evidence: ImageSizeEvidence) -> bytes:
 def write_image_size_evidence(path: Path, evidence: ImageSizeEvidence) -> str:
     """Atomically publish one 0600 evidence file in an operator 0700 directory."""
 
-    parent = path.parent
-    metadata = parent.lstat()
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or stat.S_ISLNK(metadata.st_mode)
-        or metadata.st_uid != os.geteuid()
-        or stat.S_IMODE(metadata.st_mode) != 0o700
-    ):
-        raise InfrastructureUnavailable(
-            "증거 출력 상위 경로는 운영자 소유 0700 실제 디렉터리여야 합니다."
-        )
+    parent = validate_operator_directory(
+        path.parent,
+        "증거 출력 상위 경로",
+    )
+    path = parent / path.name
     if path.exists() or path.is_symlink():
         raise InfrastructureUnavailable("기존 이미지 크기 증거를 덮어쓰지 않습니다.")
     payload = _evidence_to_payload(evidence)
@@ -995,8 +1013,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     runtime = [args.runtime]
     if args.docker_context:
         runtime.extend(["--context", args.docker_context])
-    journal_path = args.output.parent / _MEASUREMENT_JOURNAL_NAME
     try:
+        journal_path = args.output.parent / _MEASUREMENT_JOURNAL_NAME
         if args.cleanup_pending:
             reconcile_measurement_journal(
                 runtime,

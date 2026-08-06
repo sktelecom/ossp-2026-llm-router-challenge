@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import copy
 import pathlib
+import re
 import unittest
+from decimal import Decimal
 
 from ossp_router.protocol import (
     ProtocolError,
@@ -99,6 +101,25 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             parse_input(value)
 
+        null_prompt = copy.deepcopy(self.input_value)
+        null_prompt["episodes"][0]["prompt"] = None
+        null_prompt["episodes"][0]["messages"] = [
+            {"role": "user", "content": "prompt 키가 함께 있으면 안 됨"}
+        ]
+        with self.assertRaises(ProtocolError):
+            parse_input(null_prompt)
+
+        null_messages = copy.deepcopy(self.input_value)
+        null_messages["episodes"][0]["messages"] = None
+        with self.assertRaises(ProtocolError):
+            parse_input(null_messages)
+
+    def test_input_rejects_duplicate_episode_id(self) -> None:
+        value = copy.deepcopy(self.input_value)
+        value["episodes"].append(copy.deepcopy(value["episodes"][0]))
+        with self.assertRaises(ProtocolError):
+            parse_input(value)
+
     def test_input_rejects_hidden_context_fields(self) -> None:
         for field in ("task", "source_id", "gold", "outcome"):
             with self.subTest(field=field):
@@ -139,10 +160,157 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             parse_outcomes(numeric)
 
-        excessive_precision = copy.deepcopy(self.outcome_value)
-        self.first_outcome(excessive_precision)["score"] = "1e-31"
+        for invalid_score in (
+            "1e-1",
+            " 0.5 ",
+            "+0.7",
+            ".5",
+            "00.5",
+            "0.5_0",
+            "0.",
+            "0." + "1" * 31,
+        ):
+            with self.subTest(score=invalid_score):
+                invalid = copy.deepcopy(self.outcome_value)
+                self.first_outcome(invalid)["score"] = invalid_score
+                with self.assertRaises(ProtocolError):
+                    parse_outcomes(invalid)
+
+    def test_fixed_decimal_grammar_matches_public_schemas(self) -> None:
+        policy_schema = load_json(ROOT / "schemas/policy.v1.schema.json")
+        policy_decimal = policy_schema["$defs"]["decimalString"]
+        outcome_schema = load_json(ROOT / "schemas/outcome.v1.schema.json")
+        score_decimal = outcome_schema["$defs"]["decimalScore"]
+
+        def schema_accepts(schema, definition, text):
+            if "$ref" in definition:
+                referenced_name = definition["$ref"].rsplit("/", 1)[-1]
+                if not schema_accepts(
+                    schema, schema["$defs"][referenced_name], text
+                ):
+                    return False
+            if "allOf" in definition and not all(
+                schema_accepts(schema, item, text) for item in definition["allOf"]
+            ):
+                return False
+            if "maxLength" in definition and len(text) > definition["maxLength"]:
+                return False
+            return "pattern" not in definition or re.search(
+                definition["pattern"], text
+            ) is not None
+
+        valid_policy_decimals = (
+            "0",
+            "1",
+            "1.25",
+            "9" * 40,
+            "9" * 39 + ".1",
+            "0." + "1" * 30,
+        )
+        invalid_policy_decimals = (
+            "1e-1",
+            " 0.5 ",
+            "+0.7",
+            ".5",
+            "00.5",
+            "0_._5",
+            "0.5_0",
+            "0.",
+            "0\n",
+            "9" * 41,
+            "9" * 40 + ".1",
+            "0." + "1" * 31,
+        )
+        for text in valid_policy_decimals:
+            with self.subTest(kind="valid-policy", text=text):
+                self.assertTrue(schema_accepts(policy_schema, policy_decimal, text))
+                value = copy.deepcopy(self.policy_value)
+                value["models"]["ax31-light"]["input_token_rate"] = text
+                self.assertEqual(
+                    Decimal(text),
+                    parse_policy(value).models["ax31-light"].input_token_rate,
+                )
+        for text in invalid_policy_decimals:
+            with self.subTest(kind="invalid-policy", text=text):
+                self.assertFalse(schema_accepts(policy_schema, policy_decimal, text))
+                value = copy.deepcopy(self.policy_value)
+                value["models"]["ax31-light"]["input_token_rate"] = text
+                with self.assertRaises(ProtocolError):
+                    parse_policy(value)
+
+        positive_decimal = policy_schema["$defs"]["positiveDecimalString"]
+        for text, expected in (("0", False), ("0.0", False), ("0.01", True), ("1", True)):
+            with self.subTest(kind="positive-policy", text=text):
+                self.assertEqual(
+                    expected, schema_accepts(policy_schema, positive_decimal, text)
+                )
+                value = copy.deepcopy(self.policy_value)
+                value["tiers"]["fast"]["budget_multiplier"] = text
+                if expected:
+                    self.assertEqual(
+                        Decimal(text), parse_policy(value).tiers["fast"].budget_multiplier
+                    )
+                else:
+                    with self.assertRaises(ProtocolError):
+                        parse_policy(value)
+
+        positive_unit_interval = policy_schema["$defs"][
+            "positiveUnitIntervalDecimalString"
+        ]
+        for text, expected in (
+            ("0", False),
+            ("0.0", False),
+            ("0.01", True),
+            ("1.000", True),
+            ("1.01", False),
+        ):
+            with self.subTest(kind="positive-unit-interval", text=text):
+                self.assertEqual(
+                    expected,
+                    schema_accepts(policy_schema, positive_unit_interval, text),
+                )
+                value = copy.deepcopy(self.policy_value)
+                value["budget_warning_ratio"] = text
+                if expected:
+                    self.assertEqual(
+                        Decimal(text), parse_policy(value).budget_warning_ratio
+                    )
+                else:
+                    with self.assertRaises(ProtocolError):
+                        parse_policy(value)
+
+        valid_scores = ("0", "0.5", "0." + "1" * 30, "1", "1." + "0" * 30)
+        invalid_scores = (
+            "1e-1",
+            " 0.5 ",
+            "+0.7",
+            ".5",
+            "00.5",
+            "0.5_0",
+            "0\n",
+            "0." + "1" * 31,
+            "1.01",
+            "2",
+        )
+        for text in valid_scores:
+            with self.subTest(kind="valid-score", text=text):
+                self.assertTrue(schema_accepts(outcome_schema, score_decimal, text))
+                value = copy.deepcopy(self.outcome_value)
+                self.first_outcome(value)["score"] = text
+                self.assertEqual(Decimal(text), parse_outcomes(value).outcomes[0].score)
+        for text in invalid_scores:
+            with self.subTest(kind="invalid-score", text=text):
+                self.assertFalse(schema_accepts(outcome_schema, score_decimal, text))
+                value = copy.deepcopy(self.outcome_value)
+                self.first_outcome(value)["score"] = text
+                with self.assertRaises(ProtocolError):
+                    parse_outcomes(value)
+
+    def test_outcome_rejects_duplicate_episode_id(self) -> None:
+        value = copy.deepcopy(self.outcome_value)
+        value["episodes"].append(copy.deepcopy(value["episodes"][0]))
         with self.assertRaises(ProtocolError):
-            parse_outcomes(excessive_precision)
+            parse_outcomes(value)
 
     def test_outcome_generation_contract_is_strict(self) -> None:
         mutations = (
@@ -167,6 +335,14 @@ class ProtocolTest(unittest.TestCase):
         zero_warning["budget_warning_ratio"] = "0"
         with self.assertRaises(ProtocolError):
             parse_policy(zero_warning)
+
+    def test_policy_token_unit_is_frozen_in_schema_and_parser(self) -> None:
+        schema = load_json(ROOT / "schemas/policy.v1.schema.json")
+        self.assertEqual(1_000_000, schema["properties"]["token_unit"]["const"])
+        value = copy.deepcopy(self.policy_value)
+        value["token_unit"] = 3
+        with self.assertRaises(ProtocolError):
+            parse_policy(value)
 
     def test_submission_rejects_duplicate_episode(self) -> None:
         value = copy.deepcopy(self.submission_value)

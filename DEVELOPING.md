@@ -33,13 +33,19 @@ PYTHONPATH=src python3 -m ossp_router.cli self-check \
   --report build/toy-report.json
 ```
 
-4,400문항 공개 합성 입력의 실행 성능 측정은 다음 명령으로 다시 만들 수
-있습니다. 구현·등급 조합마다 5회 미만은 허용하지 않습니다.
+4,400문항 공개 합성 입력의 로컬 선별 측정은 다음 명령으로 실행할 수
+있습니다. 구현·등급 조합마다 5회 미만은 허용하지 않습니다. 동결된 공식
+보고서를 덮어쓰지 않도록 결과는 `build/`에 기록합니다.
 
 ```console
 PYTHONPATH=src python3 tools/benchmark_runtime.py \
-  --container-image ossp-router:phase-c
+  --json-output build/runtime-benchmark.local.json \
+  --markdown-output build/runtime-benchmark.local.md
 ```
+
+공식 Apple Silicon·Colima 컨테이너 재측정에는 별도 측정 이미지를 사용해야
+하므로 [`docs/APPLE_SILICON_MEASUREMENT.md`](docs/APPLE_SILICON_MEASUREMENT.md)의
+소스 결속, 경계 테스트와 운영자 확인 절차를 그대로 따릅니다.
 
 Docker 호환 CLI와 실행기가 있는 환경의 격리 통합 테스트는
 [`docs/RUNTIME.md`](docs/RUNTIME.md)의 명령을 따릅니다.
@@ -76,5 +82,5 @@ reuse lint
 ```
 
 저장소 공개 전에는 비밀 탐지, 로컬 링크, 심볼릭 링크, 라이선스 전문 해시,
-참가자 문서와 구현의 정책 값 일치를 함께 확인합니다. 아직 미구현인 기술
-항목은 [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md)에 기록합니다.
+참가자 문서와 구현의 정책 값 일치를 함께 확인합니다. 공개 전 작업 목록과
+승인 기록은 공개 저장소 밖의 조직 운영 공간에서 관리합니다.

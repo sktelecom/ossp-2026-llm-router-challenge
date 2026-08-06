@@ -10,13 +10,11 @@ Phase C 기준 컨테이너는 Docker Official Image인
 
 - 다중 플랫폼 인덱스 다이제스트:
   `sha256:b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba`
-- amd64 manifest:
-  `sha256:28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941`
-- [Docker Hub 이미지 기록](https://hub.docker.com/layers/library/python/3.11.15-slim-bookworm/images/sha256-28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941)
+- 공식 선택 플랫폼: `linux/arm64`
 - [Docker Official Images의 Python 항목](https://github.com/docker-library/official-images/blob/master/library/python)
 - [고정한 빌드 조리법](https://github.com/docker-library/python/blob/4d216ad3beb5b697c4049071c82fc375acb8abad/3.11/slim-bookworm/Dockerfile)
 
-공식 이미지 항목은 이 태그가 amd64, arm64v8 등을 지원하고 조리법이
+공식 이미지 항목은 이 태그가 여러 플랫폼을 지원하고 조리법이
 `docker-library/python`의 커밋
 `4d216ad3beb5b697c4049071c82fc375acb8abad`, 디렉터리
 `3.11/slim-bookworm`에서 왔음을 기록합니다.

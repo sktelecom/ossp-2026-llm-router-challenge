@@ -46,6 +46,7 @@ from .runtime import (
     ImagePreflightRejected,
     ImageSizeEvidence,
     InfrastructureUnavailable,
+    OFFICIAL_CONTAINER_PLATFORM,
     PendingRuntimeResources,
     PHASE_C_CANDIDATE_LIMITS,
     RetryOutcome,
@@ -54,11 +55,13 @@ from .runtime import (
     is_named_image_digest,
     inspect_image_runtime_metadata,
     load_image_size_evidence,
+    prepare_operator_directory,
     require_no_pending_runtime_resources,
     run_isolated_container_once,
     run_with_retry,
     validate_image_configuration,
     validate_image_size_evidence,
+    validate_operator_directory,
     validate_runtime_submission,
 )
 
@@ -183,7 +186,7 @@ def resolve_submitted_image(
     value = _inspect_image(
         runtime_command,
         submitted_digest,
-        platform="linux/amd64",
+        platform=OFFICIAL_CONTAINER_PLATFORM,
     )
     try:
         local_id = value["Id"]
@@ -243,17 +246,32 @@ def make_id_order_audit_variant(
     *,
     secret: Optional[bytes] = None,
 ) -> AuditVariant:
-    """Rename every ID and permute occurrences while preserving all content."""
+    """Secretly reassign IDs and order while preserving every occurrence."""
 
     key = secrets.token_bytes(32) if secret is None else secret
     if len(key) < 16:
         raise ValueError("감사 비밀값은 16바이트 이상이어야 합니다.")
+    assigned_ids = [episode.episode_id for episode in inputs.episodes]
+    if len(inputs.episodes) > 1:
+        id_cycle = sorted(
+            range(len(inputs.episodes)),
+            key=lambda index: (
+                _audit_token(
+                    key,
+                    b"id-cycle",
+                    index,
+                    inputs.episodes[index].episode_id,
+                ),
+                index,
+            ),
+        )
+        for offset, index in enumerate(id_cycle):
+            successor = id_cycle[(offset + 1) % len(id_cycle)]
+            assigned_ids[index] = inputs.episodes[successor].episode_id
     rows = []
     mapping = []
     for index, episode in enumerate(inputs.episodes):
-        identifier = "audit-" + _audit_token(
-            key, b"id", index, episode.episode_id
-        ).hex()
+        identifier = assigned_ids[index]
         order = _audit_token(key, b"order", index, episode.episode_id)
         changed = Episode(
             episode_id=identifier,
@@ -565,10 +583,16 @@ def _run_official_tier_locked(
 ) -> OfficialTierOutcome:
     """Run one already validated official tier while holding its root lock."""
 
-    official_directory = output_directory / "official"
-    audit_directory = output_directory / "audit"
-    official_directory.mkdir(exist_ok=True)
-    audit_directory.mkdir(exist_ok=True)
+    official_directory = _prepare_output_child_directory(
+        output_directory,
+        "official",
+        "공식 실행 출력 디렉터리",
+    )
+    audit_directory = _prepare_output_child_directory(
+        output_directory,
+        "audit",
+        "감사 실행 출력 디렉터리",
+    )
     require_no_pending_runtime_resources(
         runtime_command,
         (official_directory, audit_directory),
@@ -616,7 +640,7 @@ def _run_official_tier_locked(
             )
         if value > maximum:
             raise ImageLimitExceeded(
-                f"{name}가 Phase C 잠정 한도를 초과합니다."
+                f"{name}가 공식 한도를 초과합니다."
             )
 
     def official_attempt(_number: int) -> AttemptResult:
@@ -684,7 +708,7 @@ def _run_official_tier_locked(
     )
 
 
-def _validate_record_path(record_path: Path, output_directory: Path) -> None:
+def _validate_record_path(record_path: Path, output_directory: Path) -> Path:
     try:
         parent = record_path.parent.resolve()
         root = output_directory.resolve()
@@ -698,6 +722,50 @@ def _validate_record_path(record_path: Path, output_directory: Path) -> None:
         raise ValueError(
             "실행 기록은 등급 출력 디렉터리 바로 아래의 공개 JSON 파일이어야 합니다."
         )
+    return root / record_path.name
+
+
+def _prepare_operator_directory(
+    directory: Path,
+    label: str,
+    *,
+    parents: bool = False,
+) -> Path:
+    return prepare_operator_directory(
+        directory,
+        label,
+        parents=parents,
+    )
+
+
+def _prepare_output_child_directory(
+    output_directory: Path,
+    name: str,
+    label: str,
+) -> Path:
+    """Prepare one real, direct child below the canonical output root."""
+
+    expected = output_directory / name
+    try:
+        metadata = expected.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise InfrastructureUnavailable(
+            f"{label}를 확인할 수 없습니다: {exc}"
+        ) from exc
+    else:
+        if stat.S_ISLNK(metadata.st_mode):
+            raise InfrastructureUnavailable(
+                f"{label}는 출력 루트 바로 아래의 실제 디렉터리여야 합니다."
+            )
+
+    canonical = _prepare_operator_directory(expected, label)
+    if canonical != expected:
+        raise InfrastructureUnavailable(
+            f"{label}는 출력 루트 바로 아래의 실제 디렉터리여야 합니다."
+        )
+    return canonical
 
 
 def _write_private_payload(path: Path, payload: bytes) -> None:
@@ -834,25 +902,22 @@ def _paths_overlap(first: Path, second: Path) -> bool:
 def _validate_private_work_directory(
     private_work_directory: Path,
     output_directory: Path,
-) -> None:
+) -> Path:
     try:
-        metadata = private_work_directory.lstat()
-        private_root = private_work_directory.resolve(strict=True)
-        output_root = output_directory.resolve(strict=True)
+        private_root = validate_operator_directory(
+            private_work_directory,
+            "비공개 평가 작업 경로",
+        )
+        output_root = validate_operator_directory(
+            output_directory,
+            "운영자 평가 출력 디렉터리",
+        )
+    except InfrastructureUnavailable:
+        raise
     except OSError as exc:
         raise InfrastructureUnavailable(
             f"비공개 평가 작업 경로를 확인할 수 없습니다: {exc}"
         ) from exc
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or stat.S_ISLNK(metadata.st_mode)
-        or metadata.st_uid != os.getuid()
-        or stat.S_IMODE(metadata.st_mode) != 0o700
-    ):
-        raise InfrastructureUnavailable(
-            "비공개 평가 작업 경로는 운영자 소유의 권한 0700 일반 "
-            "디렉터리여야 합니다."
-        )
     if _paths_overlap(private_root, output_root):
         raise InfrastructureUnavailable(
             "비공개 평가 작업 경로와 결과 출력 경로는 서로 분리해야 합니다."
@@ -869,6 +934,7 @@ def _validate_private_work_directory(
         raise InfrastructureUnavailable(
             f"비공개 평가 작업 경로를 검사할 수 없습니다: {exc}"
         ) from exc
+    return private_root
 
 
 def _record_matches_cleanup_attempt(
@@ -991,10 +1057,14 @@ def run_official_tier(
 ) -> OfficialTierOutcome:
     """Run and optionally publish its record under one output-root lock."""
 
-    output_directory.mkdir(parents=True, exist_ok=True)
-    with exclusive_evaluation_lock(output_directory):
+    output_directory = _prepare_operator_directory(
+        output_directory,
+        "운영자 평가 출력 디렉터리",
+        parents=True,
+    )
+    with exclusive_evaluation_lock(output_directory) as output_directory:
         if record_path is not None:
-            _validate_record_path(record_path, output_directory)
+            record_path = _validate_record_path(record_path, output_directory)
         try:
             if _COMMIT_SHA.fullmatch(commit_sha) is None:
                 raise ValueError(
@@ -1002,7 +1072,7 @@ def run_official_tier(
                 )
             if tier not in TIERS:
                 raise ValueError(f"알 수 없는 실행 등급: {tier}")
-            _validate_private_work_directory(
+            private_work_directory = _validate_private_work_directory(
                 private_work_directory,
                 output_directory,
             )

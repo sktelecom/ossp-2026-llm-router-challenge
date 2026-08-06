@@ -102,7 +102,11 @@ class ScoringTest(unittest.TestCase):
             self.inputs, self.outcomes, submissions, strict_policy
         )
         self.assertFalse(report["tiers"]["fast"]["budget_passed"])
+        self.assertEqual("2.1", report["tiers"]["fast"]["quality_points_total"])
+        self.assertEqual("0", report["tiers"]["fast"]["tier_points_total"])
         self.assertEqual("0", report["tiers"]["fast"]["tier_score"])
+        self.assertEqual("0.9", report["final_weighted_points_total"])
+        self.assertEqual("0.3", report["final_score"])
 
     def test_one_third_is_quantized_to_twelve_places(self) -> None:
         changed = []

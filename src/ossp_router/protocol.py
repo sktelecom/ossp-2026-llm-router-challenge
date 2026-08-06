@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from importlib import resources
@@ -22,8 +23,11 @@ MESSAGE_ROLES = ("system", "user", "assistant")
 SCORE_DECIMAL_PLACES = 12
 SCORE_ROUNDING = "ROUND_HALF_EVEN"
 DECIMAL_MAX_DIGITS = 40
-DECIMAL_MIN_EXPONENT = -30
-DECIMAL_MAX_EXPONENT = 30
+DECIMAL_MAX_FRACTIONAL_DIGITS = 30
+_DECIMAL_STRING = re.compile(
+    rf"^(0|[1-9][0-9]{{0,{DECIMAL_MAX_DIGITS - 1}}})"
+    rf"(\.[0-9]{{1,{DECIMAL_MAX_FRACTIONAL_DIGITS}}})?$"
+)
 
 
 class ProtocolError(ValueError):
@@ -209,30 +213,19 @@ def _decimal(
     minimum: Optional[Decimal] = None,
     maximum: Optional[Decimal] = None,
     allow_zero: bool = True,
-    string_only: bool = True,
 ) -> Decimal:
-    if isinstance(value, bool):
-        raise ProtocolError(f"{label}은(는) 유한한 십진수여야 합니다.")
-    valid_type = isinstance(value, str) if string_only else isinstance(
-        value, (str, int, Decimal)
-    )
-    if not valid_type:
-        raise ProtocolError(f"{label}은(는) 십진 문자열이어야 합니다.")
+    if (
+        not isinstance(value, str)
+        or _DECIMAL_STRING.fullmatch(value) is None
+        or len(value.replace(".", "")) > DECIMAL_MAX_DIGITS
+    ):
+        raise ProtocolError(
+            f"{label}은(는) 지수 표기 없는 음이 아닌 십진 문자열이어야 합니다."
+        )
     try:
         result = Decimal(value)
     except (InvalidOperation, ValueError) as exc:
         raise ProtocolError(f"{label}은(는) 유한한 십진수여야 합니다.") from exc
-    if not result.is_finite():
-        raise ProtocolError(f"{label}은(는) 유한한 십진수여야 합니다.")
-    decimal_tuple = result.as_tuple()
-    if (
-        len(decimal_tuple.digits) > DECIMAL_MAX_DIGITS
-        or decimal_tuple.exponent < DECIMAL_MIN_EXPONENT
-        or decimal_tuple.exponent > DECIMAL_MAX_EXPONENT
-    ):
-        raise ProtocolError(
-            f"{label}은(는) 지원하는 십진수 정밀도 범위를 벗어났습니다."
-        )
     if not allow_zero and result == 0:
         raise ProtocolError(f"{label}은(는) 0보다 커야 합니다.")
     if minimum is not None and result < minimum:
@@ -287,8 +280,8 @@ def parse_input(value: Any) -> InputBatch:
         if episode_id in seen:
             raise ProtocolError(f"중복 episode_id: {episode_id}")
         seen.add(episode_id)
-        has_prompt = "prompt" in episode and episode["prompt"] is not None
-        has_messages = "messages" in episode and episode["messages"] is not None
+        has_prompt = "prompt" in episode
+        has_messages = "messages" in episode
         if has_prompt == has_messages:
             raise ProtocolError(
                 f"episode {episode_id}에는 prompt 또는 messages 중 하나만 있어야 합니다."
@@ -473,9 +466,11 @@ def parse_policy(value: Any) -> RoutingPolicy:
     if policy_id != POLICY_ID:
         raise ProtocolError(f"지원하지 않는 policy_id: {policy_id}")
     cost_unit = _text(root["cost_unit"], "policy.cost_unit")
-    token_unit = _integer(root.get("token_unit", 1_000_000), "policy.token_unit", minimum=1)
-    if 10 ** (len(str(token_unit)) - 1) != token_unit:
-        raise ProtocolError("policy.token_unit은 10의 거듭제곱이어야 합니다.")
+    token_unit = _integer(
+        root.get("token_unit", 1_000_000), "policy.token_unit", minimum=1
+    )
+    if token_unit != 1_000_000:
+        raise ProtocolError("policy.token_unit은 v1에서 1000000이어야 합니다.")
     context_limit_tokens = _integer(
         root["context_limit_tokens"],
         "policy.context_limit_tokens",

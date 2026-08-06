@@ -21,24 +21,42 @@ benchmark_runtime = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(benchmark_runtime)
 
 
-class NativeEnvironmentProbeTest(unittest.TestCase):
-    def test_native_mode_requires_explicit_attestation(self) -> None:
+class AppleSiliconEnvironmentProbeTest(unittest.TestCase):
+    def _probe(self, **overrides):
+        arguments = {
+            "docker": "/usr/bin/docker",
+            "colima": "/opt/homebrew/bin/colima",
+            "colima_profile": "default",
+            "attestation": (
+                benchmark_runtime.APPLE_SILICON_OPERATOR_ATTESTATION
+            ),
+            "environment_label": "apple-m3-pro-colima",
+        }
+        arguments.update(overrides)
+        return benchmark_runtime._probe_apple_silicon_environment(**arguments)
+
+    def test_official_mode_requires_explicit_attestation(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "attestation"):
-            benchmark_runtime._probe_native_environment(
-                docker="/usr/bin/docker",
-                attestation=None,
-                environment_label="test-linux-amd64",
-            )
+            self._probe(attestation=None)
 
-    def test_native_mode_requires_environment_label(self) -> None:
+    def test_official_mode_requires_environment_label(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "environment-label"):
-            benchmark_runtime._probe_native_environment(
-                docker="/usr/bin/docker",
-                attestation=benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                environment_label=None,
-            )
+            self._probe(environment_label=None)
 
-    def test_native_mode_rejects_non_linux_host(self) -> None:
+    def test_official_mode_rejects_non_apple_silicon_host(self) -> None:
+        with mock.patch.object(
+            benchmark_runtime.platform,
+            "system",
+            return_value="Linux",
+        ), mock.patch.object(
+            benchmark_runtime.platform,
+            "machine",
+            return_value="x86_64",
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Apple Silicon"):
+                self._probe()
+
+    def test_official_mode_rejects_missing_docker(self) -> None:
         with mock.patch.object(
             benchmark_runtime.platform,
             "system",
@@ -48,94 +66,65 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
             "machine",
             return_value="arm64",
         ):
-            with self.assertRaisesRegex(RuntimeError, "QEMU"):
-                benchmark_runtime._probe_native_environment(
-                    docker="/usr/local/bin/docker",
-                    attestation=benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                    environment_label="test-linux-amd64",
-                )
-
-    def test_native_mode_rejects_missing_docker_before_cpu_probe(self) -> None:
-        with mock.patch.object(
-            benchmark_runtime.platform,
-            "system",
-            return_value="Linux",
-        ), mock.patch.object(
-            benchmark_runtime.platform,
-            "machine",
-            return_value="x86_64",
-        ):
             with self.assertRaisesRegex(RuntimeError, "Docker CLI"):
-                benchmark_runtime._probe_native_environment(
-                    docker=None,
-                    attestation=benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                    environment_label="test-linux-amd64",
-                )
+                self._probe(docker=None)
 
-    def test_native_probe_records_cpu_and_docker_evidence(self) -> None:
-        cpuinfo = (
-            "processor : 0\n"
-            "model name : Example CPU\n"
-            "flags : fpu sse4_2 avx avx2\n\n"
-            "processor : 1\n"
-            "model name : Example CPU\n"
-            "flags : fpu sse4_2 avx avx2\n"
-        )
+    def test_official_probe_records_colima_and_docker_evidence(self) -> None:
         docker_info = {
             "OSType": "linux",
-            "Architecture": "x86_64",
+            "Architecture": "aarch64",
             "CgroupVersion": "2",
             "CgroupDriver": "systemd",
             "Driver": "overlay2",
             "ServerVersion": "27.0.0",
-            "Name": "native-worker",
+            "Name": "colima",
+        }
+        colima_status = {
+            "status": "Running",
+            "arch": "aarch64",
+            "cpus": 4,
+            "memory": 6 * 1024**3,
+            "disk": 20 * 1024**3,
+            "runtime": "docker",
         }
         with mock.patch.object(
             benchmark_runtime.platform,
             "system",
-            return_value="Linux",
+            return_value="Darwin",
         ), mock.patch.object(
             benchmark_runtime.platform,
             "machine",
-            return_value="x86_64",
+            return_value="arm64",
         ), mock.patch.object(
-            benchmark_runtime.pathlib.Path,
-            "read_text",
-            return_value=cpuinfo,
+            benchmark_runtime.subprocess,
+            "run",
+            return_value=mock.Mock(
+                returncode=0,
+                stdout=json.dumps(colima_status),
+                stderr="",
+            ),
         ), mock.patch.object(
             benchmark_runtime,
             "_docker_json",
             return_value=docker_info,
         ), mock.patch.object(
             benchmark_runtime,
-            "_linux_distribution_evidence",
-            return_value={
-                "id": "example",
-                "version_id": "1",
-                "pretty_name": "Example Linux",
-                "sha256": "d" * 64,
-            },
-        ), mock.patch.object(
-            benchmark_runtime,
             "_local_docker_context_evidence",
             return_value={
                 "context": "default",
                 "endpoint_type": "local-unix-socket",
-                "host_node": "native-worker",
-                "daemon_name": "native-worker",
+                "daemon_name": "colima",
+                "virtualization_boundary": "local-colima-linux-vm",
             },
         ):
-            evidence = benchmark_runtime._probe_native_environment(
-                docker="/usr/bin/docker",
-                attestation=benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                environment_label="test-linux-amd64",
-            )
-        self.assertEqual("Example CPU", evidence["host"]["cpu"]["model"])
-        self.assertIn("avx2", evidence["host"]["cpu"]["flags"])
+            evidence = self._probe()
+        self.assertEqual("Darwin", evidence["host"]["system"])
+        self.assertEqual("aarch64", evidence["colima"]["architecture"])
+        self.assertEqual(4, evidence["colima"]["cpus"])
         self.assertEqual("2", evidence["docker"]["cgroup_version"])
         self.assertEqual("overlay2", evidence["docker"]["storage_driver"])
         self.assertEqual(
-            "test-linux-amd64",
+            "apple-m3-pro-colima",
             evidence["environment_label"],
         )
         self.assertEqual(
@@ -143,48 +132,28 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
             evidence["docker"]["local_context"]["endpoint_type"],
         )
 
-    def test_cpu_features_are_intersected_across_all_processors(self) -> None:
-        cpu = benchmark_runtime._parse_cpuinfo(
-            "processor : 0\n"
-            "model name : Example CPU\n"
-            "flags : fpu avx avx2\n\n"
-            "processor : 1\n"
-            "model name : Example CPU\n"
-            "flags : fpu avx\n"
-        )
-        self.assertEqual(["avx", "fpu"], cpu["flags"])
-        self.assertEqual(
-            "intersection-across-all-logical-processors",
-            cpu["flags_scope"],
-        )
-
-    def test_native_probe_rejects_qemu_cpu_model(self) -> None:
-        cpuinfo = (
-            "processor : 0\n"
-            "model name : QEMU Virtual CPU version 2.5+\n"
-            "flags : fpu avx avx2\n"
-        )
+    def test_official_probe_rejects_x86_colima_profile(self) -> None:
         with mock.patch.object(
             benchmark_runtime.platform,
             "system",
-            return_value="Linux",
+            return_value="Darwin",
         ), mock.patch.object(
             benchmark_runtime.platform,
             "machine",
-            return_value="x86_64",
+            return_value="arm64",
         ), mock.patch.object(
-            benchmark_runtime.pathlib.Path,
-            "read_text",
-            return_value=cpuinfo,
+            benchmark_runtime.subprocess,
+            "run",
+            return_value=mock.Mock(
+                returncode=0,
+                stdout=json.dumps({"arch": "x86_64", "runtime": "docker"}),
+                stderr="",
+            ),
         ):
-            with self.assertRaisesRegex(RuntimeError, "QEMU"):
-                benchmark_runtime._probe_native_environment(
-                    docker="/usr/bin/docker",
-                    attestation=benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                    environment_label="test-linux-amd64",
-                )
+            with self.assertRaisesRegex(RuntimeError, "aarch64"):
+                self._probe()
 
-    def test_native_main_fails_before_writing_without_image(self) -> None:
+    def test_official_main_fails_before_writing_without_image(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = pathlib.Path(temporary)
             json_output = target / "report.json"
@@ -193,9 +162,9 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
                 benchmark_runtime.main(
                     [
                         "--measurement-mode",
-                        "native-linux-amd64",
-                        "--native-operator-attestation",
-                        benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
+                        "apple-silicon-colima",
+                        "--apple-silicon-operator-attestation",
+                        benchmark_runtime.APPLE_SILICON_OPERATOR_ATTESTATION,
                         "--json-output",
                         str(json_output),
                         "--markdown-output",
@@ -205,7 +174,7 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
             self.assertFalse(json_output.exists())
             self.assertFalse(markdown_output.exists())
 
-    def test_native_main_requires_exactly_4400_episodes(self) -> None:
+    def test_official_main_requires_exactly_4400_episodes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             target = pathlib.Path(temporary)
             json_output = target / "report.json"
@@ -214,11 +183,11 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
                 benchmark_runtime.main(
                     [
                         "--measurement-mode",
-                        "native-linux-amd64",
-                        "--native-operator-attestation",
-                        benchmark_runtime.NATIVE_OPERATOR_ATTESTATION,
-                        "--native-environment-label",
-                        "test-linux-amd64",
+                        "apple-silicon-colima",
+                        "--apple-silicon-operator-attestation",
+                        benchmark_runtime.APPLE_SILICON_OPERATOR_ATTESTATION,
+                        "--apple-silicon-environment-label",
+                        "apple-m3-pro-colima",
                         "--container-image",
                         "router:test",
                         "--episodes",
@@ -232,7 +201,7 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
             self.assertFalse(json_output.exists())
             self.assertFalse(markdown_output.exists())
 
-    def test_native_context_rejects_remote_endpoint(self) -> None:
+    def test_official_context_rejects_remote_endpoint(self) -> None:
         completed = mock.Mock(
             returncode=0,
             stdout="default\n",
@@ -252,10 +221,10 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "원격 daemon"):
                     benchmark_runtime._local_docker_context_evidence(
                         "/usr/bin/docker",
-                        {"Name": "native-worker"},
+                        {"Name": "colima"},
                     )
 
-    def test_native_context_requires_same_host_and_daemon_name(self) -> None:
+    def test_official_context_records_colima_vm_boundary(self) -> None:
         completed = mock.Mock(
             returncode=0,
             stdout="default\n",
@@ -271,23 +240,19 @@ class NativeEnvironmentProbeTest(unittest.TestCase):
                 benchmark_runtime.subprocess,
                 "run",
                 side_effect=(completed, inspected),
-            ), mock.patch.object(
-                benchmark_runtime.platform,
-                "node",
-                return_value="native-worker",
             ):
-                with self.assertRaisesRegex(RuntimeError, "호스트 이름"):
-                    benchmark_runtime._local_docker_context_evidence(
-                        "/usr/bin/docker",
-                        {"Name": "remote-worker"},
-                    )
+                evidence = benchmark_runtime._local_docker_context_evidence(
+                    "/usr/bin/docker",
+                    {"Name": "colima"},
+                )
+        self.assertEqual("colima", evidence["daemon_name"])
+        self.assertEqual(
+            "local-colima-linux-vm",
+            evidence["virtualization_boundary"],
+        )
 
 
 class BenchmarkEvidenceTest(unittest.TestCase):
-    def test_cpuinfo_parser_requires_model_and_flags(self) -> None:
-        with self.assertRaises(RuntimeError):
-            benchmark_runtime._parse_cpuinfo("processor : 0\n")
-
     def test_image_reference_is_resolved_to_local_content_id(self) -> None:
         image_id = "sha256:" + "a" * 64
         completed = mock.Mock(
@@ -296,7 +261,7 @@ class BenchmarkEvidenceTest(unittest.TestCase):
                 [
                     {
                         "Id": image_id,
-                        "Architecture": "amd64",
+                        "Architecture": "arm64",
                         "Os": "linux",
                         "RepoDigests": ["router@sha256:" + "b" * 64],
                         "Size": 123,
@@ -326,15 +291,22 @@ class BenchmarkEvidenceTest(unittest.TestCase):
         artifacts = benchmark_runtime._artifact_hashes()
         self.assertEqual(64, len(manifest["sha256"]))
         paths = {entry["path"] for entry in manifest["entries"]}
-        self.assertIn("tools/benchmark_runtime.py", paths)
         self.assertIn("container/Dockerfile", paths)
-        self.assertNotIn("PUBLIC_REPO_HANDOFF.md", paths)
+        self.assertIn("container/measurement.Dockerfile", paths)
+        self.assertIn("container/entrypoint.py", paths)
+        self.assertIn("src/ossp_router/runtime.py", paths)
+        self.assertIn("baselines/feature_budget.py", paths)
+        self.assertIn("baselines/hash_regex.py", paths)
+        self.assertIn("baselines/hash-regex-public.v1.json", paths)
+        self.assertNotIn("tools/benchmark_runtime.py", paths)
         self.assertFalse(any(".egg-info/" in path for path in paths))
         self.assertEqual(
             {
                 "benchmark_tool_sha256",
                 "dockerfile_sha256",
+                "measurement_dockerfile_sha256",
                 "policy_sha256",
+                "representative_router_artifact_sha256",
             },
             set(artifacts),
         )
@@ -525,7 +497,7 @@ class BenchmarkEvidenceTest(unittest.TestCase):
                     input_path=input_path,
                     output_path=output_path,
                     inputs=inputs,
-                    require_native_cgroup=True,
+                    require_official_cgroup=True,
                 )
         command = run.call_args.args[0]
         self.assertIn(image_id, command)
@@ -600,10 +572,13 @@ class BenchmarkEvidenceTest(unittest.TestCase):
             results,
             container_results,
             container,
-            native_linux_amd64_completed=True,
+            apple_silicon_colima_completed=True,
         )
         self.assertTrue(
-            proposal["validation"]["native_linux_amd64_completed"]
+            proposal["validation"]["apple_silicon_colima_completed"]
+        )
+        self.assertFalse(
+            proposal["validation"]["representative_router_validation_completed"]
         )
         self.assertEqual(
             "provisional-not-final",
@@ -629,9 +604,83 @@ class BenchmarkEvidenceTest(unittest.TestCase):
             ],
         )
 
+    def test_proposal_records_representative_router_validation(self) -> None:
+        cgroup = {
+            "cpu_stat": {
+                "usage_usec": 100,
+                "user_usec": 80,
+                "system_usec": 20,
+                "nr_periods": 10,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+            },
+            "cpu_usage_delta_usec": 50,
+            "memory_peak_bytes": 4096,
+            "memory_events": {"max": 0, "oom": 0, "oom_kill": 0},
+            "pids_peak": 2,
+            "pids_current": 1,
+            "pids_events": {"max": 0},
+        }
+        repetition = {
+            "elapsed_seconds": 1.0,
+            "max_rss_bytes": 4096,
+            "output_bytes": 512,
+            "cgroup_v2": cgroup,
+        }
+        container_results = [
+            {
+                "strategy": strategy,
+                "deterministic": True,
+                "id_and_order_invariant": True,
+                "repetitions": [repetition],
+            }
+            for strategy in benchmark_runtime.REPRESENTATIVE_STRATEGIES
+        ]
+        proposal = benchmark_runtime._proposal(
+            [],
+            container_results,
+            {
+                "runtime_available": True,
+                "runtime_server": {"Os": "linux", "Arch": "arm64"},
+                "runtime_context": "colima",
+            },
+            apple_silicon_colima_completed=True,
+        )
+        self.assertTrue(
+            proposal["validation"]["representative_router_validation_completed"]
+        )
+        self.assertFalse(
+            proposal["validation"]["final_runtime_boundary_validation_completed"]
+        )
+        self.assertEqual(
+            "provisional-awaiting-final-runtime-boundary-validation",
+            proposal["status"],
+        )
+        final_proposal = benchmark_runtime._proposal(
+            [],
+            container_results,
+            {
+                "runtime_available": True,
+                "runtime_server": {"Os": "linux", "Arch": "arm64"},
+                "runtime_context": "colima",
+            },
+            apple_silicon_colima_completed=True,
+            final_runtime_boundary_validation_completed=True,
+        )
+        self.assertEqual("final-frozen", final_proposal["status"])
+        self.assertEqual(
+            "final",
+            final_proposal["platform_proposal"]["status"],
+        )
+        self.assertTrue(
+            final_proposal["validation"][
+                "final_runtime_boundary_validation_completed"
+            ]
+        )
+
     def test_native_result_validity_fails_closed(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "결정성"):
-            benchmark_runtime._require_native_result_validity(
+            benchmark_runtime._require_official_result_validity(
                 [
                     {
                         "strategy": "prompt-heuristic",

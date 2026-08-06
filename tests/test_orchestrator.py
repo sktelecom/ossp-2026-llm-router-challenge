@@ -66,7 +66,7 @@ def _size_evidence(
         selected_manifest_digest=SELECTED_MANIFEST_DIGEST,
         config_digest=LOCAL_IMAGE_ID,
         operating_system="linux",
-        architecture="amd64",
+        architecture="arm64",
         oci_compressed_layer_bytes=compressed,
         rootfs_apparent_bytes=rootfs,
         oci_layer_measurement_method="oci-manifest-layer-descriptors-v1",
@@ -85,7 +85,7 @@ def _resolved_image(
         submitted,
         LOCAL_IMAGE_ID,
         "linux",
-        "amd64",
+        "arm64",
         evidence.selected_manifest_digest,
         evidence.oci_compressed_layer_bytes,
         evidence.rootfs_apparent_bytes,
@@ -131,7 +131,7 @@ def _private_work_directory(target: pathlib.Path) -> pathlib.Path:
 def _image_size_evidence_path(target: pathlib.Path) -> pathlib.Path:
     directory = target / "image-evidence"
     directory.mkdir(mode=0o700)
-    path = directory / "linux-amd64.json"
+    path = directory / "linux-arm64.json"
     evidence = _size_evidence()
     path.write_text(
         json.dumps(
@@ -216,7 +216,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": LOCAL_IMAGE_ID,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         resolved = resolve_submitted_image(
@@ -226,7 +226,7 @@ class OrchestratorTest(unittest.TestCase):
         )
         self.assertEqual(LOCAL_IMAGE_ID, resolved.local_image_id)
         self.assertEqual("linux", resolved.operating_system)
-        self.assertEqual("amd64", resolved.architecture)
+        self.assertEqual("arm64", resolved.architecture)
         self.assertEqual(
             SELECTED_MANIFEST_DIGEST,
             resolved.selected_manifest_digest,
@@ -237,7 +237,7 @@ class OrchestratorTest(unittest.TestCase):
         run.assert_called_once_with(
             ("docker",),
             NAMED_DIGEST,
-            platform="linux/amd64",
+            platform="linux/arm64",
         )
 
     @mock.patch("ossp_router.orchestrator.inspect_image_runtime_metadata")
@@ -249,7 +249,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": SELECTED_MANIFEST_DIGEST,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         resolved = resolve_submitted_image(
@@ -274,7 +274,7 @@ class OrchestratorTest(unittest.TestCase):
                 "registry.example/other@sha256:" + "d" * 64
             ],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         with self.assertRaises(InfrastructureUnavailable):
@@ -293,7 +293,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": LOCAL_IMAGE_ID,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {
                 "Volumes": {"/challenge/output/hidden": {}},
             },
@@ -330,7 +330,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": LOCAL_IMAGE_ID,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         evidence = _size_evidence(
@@ -350,7 +350,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": LOCAL_IMAGE_ID,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         evidence = _size_evidence(
@@ -368,7 +368,7 @@ class OrchestratorTest(unittest.TestCase):
             "Id": "sha256:" + "e" * 64,
             "RepoDigests": [NAMED_DIGEST],
             "Os": "linux",
-            "Architecture": "amd64",
+            "Architecture": "arm64",
             "Config": {"Volumes": None},
         }
         with self.assertRaisesRegex(
@@ -392,7 +392,7 @@ class OrchestratorTest(unittest.TestCase):
                 submitted,
                 LOCAL_IMAGE_ID,
                 "linux",
-                "amd64",
+                "arm64",
                 SELECTED_MANIFEST_DIGEST,
                 PHASE_C_CANDIDATE_LIMITS.oci_compressed_image_bytes + 1,
                 2000,
@@ -492,18 +492,37 @@ class OrchestratorTest(unittest.TestCase):
                 record["reason_code"],
             )
 
-    def test_audit_variant_changes_every_id_and_preserves_occurrences(self) -> None:
+    def test_audit_variant_deranges_same_id_set_and_preserves_occurrences(
+        self,
+    ) -> None:
         inputs = _inputs()
         variant = make_id_order_audit_variant(inputs, secret=b"x" * 32)
         original_ids = [episode.episode_id for episode in inputs.episodes]
         audit_ids = [episode.episode_id for episode in variant.inputs.episodes]
-        self.assertTrue(set(original_ids).isdisjoint(audit_ids))
-        self.assertNotEqual(original_ids, audit_ids)
+        self.assertEqual(set(original_ids), set(audit_ids))
+        self.assertTrue(all(
+            original_id != audit_id
+            for original_id, audit_id in variant.original_to_audit_id
+        ))
         self.assertEqual(
             sorted(episode.prompt for episode in inputs.episodes),
             sorted(episode.prompt for episode in variant.inputs.episodes),
         )
         self.assertEqual(3, len(variant.original_to_audit_id))
+
+    def test_single_episode_audit_keeps_original_id_without_marker(self) -> None:
+        inputs = InputBatch(
+            schema_version=1,
+            challenge_id="single-audit",
+            split="synthetic",
+            episodes=(Episode("original-shape-001", prompt="hello"),),
+        )
+        variant = make_id_order_audit_variant(inputs, secret=b"x" * 32)
+        self.assertEqual("original-shape-001", variant.inputs.episodes[0].episode_id)
+        self.assertEqual(
+            (("original-shape-001", "original-shape-001"),),
+            variant.original_to_audit_id,
+        )
 
     def test_duplicate_prompt_occurrence_mismatch_is_not_hidden(self) -> None:
         inputs = _inputs()
@@ -684,7 +703,7 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(3, len(calls))
         self.assertEqual({NAMED_DIGEST}, {image for image, _, _, _ in calls})
         self.assertEqual(
-            {"linux/amd64"},
+            {"linux/arm64"},
             {platform for _, platform, _, _ in calls},
         )
         self.assertEqual(calls[0][3], calls[1][3])
@@ -760,7 +779,7 @@ class OrchestratorTest(unittest.TestCase):
             )
             loaded = load_input(input_path)
             output_directory = target / "run"
-            output_directory.mkdir()
+            output_directory.mkdir(mode=0o700)
             resolver = mock.Mock()
             with exclusive_evaluation_lock(output_directory):
                 with self.assertRaises(ResourceLockUnavailable):
@@ -777,6 +796,149 @@ class OrchestratorTest(unittest.TestCase):
                         image_resolver=resolver,
                     )
         resolver.assert_not_called()
+
+    def test_official_paths_are_pinned_to_canonical_alias_targets(self) -> None:
+        inputs = _inputs()
+        policy = load_bundled_policy()
+        observed = {}
+
+        def resolver(_runtime, submitted, _evidence):
+            return _resolved_image(
+                submitted,
+                execution_image_reference=submitted,
+            )
+
+        def runner(_runtime, **kwargs):
+            observed["output_directory"] = kwargs["output_directory"]
+            observed["input_path"] = kwargs["input_path"]
+            return AttemptResult(
+                AttemptKind.VALID,
+                "valid",
+                submission=_submission(kwargs["inputs"], kwargs["tier"]),
+                returncode=0,
+            )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            target = pathlib.Path(temporary)
+            input_path = target / "inputs.json"
+            write_json(
+                input_path,
+                {
+                    "schema_version": 1,
+                    "challenge_id": inputs.challenge_id,
+                    "split": inputs.split,
+                    "episodes": [
+                        {
+                            "episode_id": episode.episode_id,
+                            "prompt": episode.prompt,
+                        }
+                        for episode in inputs.episodes
+                    ],
+                },
+            )
+            canonical_output = target / "canonical-output"
+            canonical_output.mkdir(mode=0o700)
+            output_alias = target / "output-alias"
+            output_alias.symlink_to(
+                canonical_output,
+                target_is_directory=True,
+            )
+            canonical_private = target / "canonical-private"
+            canonical_private.mkdir(mode=0o700)
+            private_alias = target / "private-alias"
+            private_alias.symlink_to(
+                canonical_private,
+                target_is_directory=True,
+            )
+            record_alias = output_alias / "execution-record.json"
+
+            with mock.patch(
+                "ossp_router.orchestrator._write_record_atomic",
+                wraps=_write_record_atomic,
+            ) as write_record:
+                run_official_tier(
+                    runtime_command=("docker",),
+                    submitted_image_digest=NAMED_DIGEST,
+                    commit_sha=COMMIT_SHA,
+                    inputs=load_input(input_path),
+                    policy=policy,
+                    input_path=input_path,
+                    output_directory=output_alias,
+                    private_work_directory=private_alias,
+                    tier="fast",
+                    audit=False,
+                    image_resolver=resolver,
+                    container_runner=runner,
+                    record_path=record_alias,
+                )
+
+            self.assertEqual(
+                (canonical_output / "official").resolve(),
+                observed["output_directory"],
+            )
+            with self.assertRaises(ValueError):
+                observed["input_path"].relative_to(private_alias)
+            observed["input_path"].relative_to(canonical_private.resolve())
+            self.assertEqual(
+                canonical_output.resolve() / "execution-record.json",
+                write_record.call_args.args[0],
+            )
+            self.assertTrue(
+                (canonical_output / "execution-record.json").is_file()
+            )
+
+    def test_official_output_children_cannot_escape_through_symlinks(self) -> None:
+        inputs = _inputs()
+        policy = load_bundled_policy()
+
+        for child_name in ("official", "audit"):
+            with self.subTest(child=child_name):
+                resolver = mock.Mock()
+                with tempfile.TemporaryDirectory() as temporary:
+                    target = pathlib.Path(temporary)
+                    input_path = target / "inputs.json"
+                    write_json(
+                        input_path,
+                        {
+                            "schema_version": 1,
+                            "challenge_id": inputs.challenge_id,
+                            "split": inputs.split,
+                            "episodes": [
+                                {
+                                    "episode_id": episode.episode_id,
+                                    "prompt": episode.prompt,
+                                }
+                                for episode in inputs.episodes
+                            ],
+                        },
+                    )
+                    output_directory = target / "run"
+                    output_directory.mkdir(mode=0o700)
+                    private_work = _private_work_directory(target)
+                    (output_directory / child_name).symlink_to(
+                        private_work,
+                        target_is_directory=True,
+                    )
+
+                    with self.assertRaisesRegex(
+                        InfrastructureUnavailable,
+                        "출력 루트 바로 아래의 실제 디렉터리",
+                    ):
+                        run_official_tier(
+                            runtime_command=("docker",),
+                            submitted_image_digest=NAMED_DIGEST,
+                            commit_sha=COMMIT_SHA,
+                            inputs=load_input(input_path),
+                            policy=policy,
+                            input_path=input_path,
+                            output_directory=output_directory,
+                            private_work_directory=private_work,
+                            tier="fast",
+                            image_resolver=resolver,
+                        )
+
+                    resolver.assert_not_called()
+                    self.assertEqual([], list(private_work.iterdir()))
 
     def test_official_retries_use_one_private_input_snapshot(self) -> None:
         inputs = _inputs()
@@ -924,8 +1086,9 @@ class OrchestratorTest(unittest.TestCase):
                 },
             )
             output_directory = target / "run"
+            output_directory.mkdir(mode=0o700)
             private_work = output_directory / "private-work"
-            private_work.mkdir(parents=True, mode=0o700)
+            private_work.mkdir(mode=0o700)
             with self.assertRaisesRegex(
                 InfrastructureUnavailable,
                 "서로 분리",
@@ -1017,7 +1180,8 @@ class OrchestratorTest(unittest.TestCase):
             loaded = load_input(input_path)
             output_directory = target / "run"
             audit_directory = output_directory / "audit"
-            audit_directory.mkdir(parents=True)
+            audit_directory.mkdir(mode=0o700, parents=True)
+            output_directory.chmod(0o700)
             token = "d" * 32
             _write_resource_journal(
                 audit_directory,
@@ -1091,7 +1255,8 @@ class OrchestratorTest(unittest.TestCase):
             loaded = load_input(input_path)
             output_directory = target / "run"
             official_directory = output_directory / "official"
-            official_directory.mkdir(parents=True)
+            official_directory.mkdir(mode=0o700, parents=True)
+            output_directory.chmod(0o700)
             token = "e" * 32
             _write_resource_journal(
                 official_directory,
@@ -1271,7 +1436,7 @@ class OrchestratorTest(unittest.TestCase):
                 },
             )
             output_directory = target / "run"
-            output_directory.mkdir()
+            output_directory.mkdir(mode=0o700)
             record_path = output_directory / "execution-record.json"
             record_path.write_text('{"sentinel":true}\n', encoding="utf-8")
             with exclusive_evaluation_lock(output_directory):
@@ -1626,7 +1791,7 @@ class OrchestratorTest(unittest.TestCase):
                         "--private-work-directory",
                         "/operator/private",
                         "--image-size-evidence",
-                        "/operator/image-evidence/linux-amd64.json",
+                        "/operator/image-evidence/linux-arm64.json",
                         "--record",
                         "/operator/run/execution-record.json",
                         "--skip-audit",

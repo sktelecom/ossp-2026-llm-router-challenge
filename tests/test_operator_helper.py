@@ -103,6 +103,25 @@ class OperatorOutputHelperTest(unittest.TestCase):
             self.assertEqual(PARTICIPANT_OUTPUT_ERROR, self._extract(1024))
         self.assertFalse(self.destination.exists())
 
+    def test_rejects_submission_changed_while_reading(self) -> None:
+        output = self.source / "submission.json"
+        output.write_text('{"ok":true}', encoding="utf-8")
+        metadata = output.stat()
+        changed = mock.Mock(
+            st_ino=metadata.st_ino,
+            st_size=metadata.st_size,
+            st_mtime_ns=metadata.st_mtime_ns + 1,
+        )
+        stderr = io.StringIO()
+        with mock.patch(
+            "ossp_router.operator_helper.os.fstat",
+            side_effect=(metadata, changed),
+        ), contextlib.redirect_stderr(stderr):
+            result = _extract(self.source, self.destination, 1024)
+        self.assertEqual(PARTICIPANT_OUTPUT_ERROR, result)
+        self.assertIn("검사 중 변경", stderr.getvalue())
+        self.assertFalse(self.destination.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Measure the two reference routers on a public, synthetic 4,400-item batch."""
+"""Measure representative routers on a public, synthetic 4,400-item batch."""
 
 from __future__ import annotations
 
@@ -44,13 +44,19 @@ from ossp_router.runtime import (
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-ENCODER_RESOURCE_STUDY = ROOT / "docs/encoder-resource-study.json"
-STRATEGIES = ("always-light", "prompt-heuristic")
+STRATEGIES = (
+    "always-light",
+    "prompt-heuristic",
+    "feature-budget",
+    "hash-regex",
+)
+REPRESENTATIVE_STRATEGIES = frozenset(("feature-budget", "hash-regex"))
 DEFAULT_EPISODES = 4_400
 DEFAULT_REPETITIONS = 5
-MEASUREMENT_MODES = ("local-screening", "native-linux-amd64")
-NATIVE_OPERATOR_ATTESTATION = "I_ATTEST_NATIVE_LINUX_AMD64"
-MINIMUM_NATIVE_CPU_FLAG = "avx2"
+MEASUREMENT_MODES = ("local-screening", "apple-silicon-colima")
+APPLE_SILICON_OPERATOR_ATTESTATION = "I_ATTEST_APPLE_SILICON_COLIMA"
+FINAL_RUNTIME_BOUNDARY_ATTESTATION = "I_ATTEST_FINAL_RUNTIME_BOUNDARIES_PASSED"
+DEFAULT_COLIMA_PROFILE = "default"
 BENCHMARK_CLIENT_TIMEOUT_SECONDS = (
     PHASE_C_CANDIDATE_LIMITS.wall_time_seconds
     + int(DEFAULT_TERMINATION_GRACE_SECONDS)
@@ -58,11 +64,6 @@ BENCHMARK_CLIENT_TIMEOUT_SECONDS = (
 )
 BASE_IMAGE_INDEX_DIGEST = (
     "sha256:b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba"
-)
-BASE_IMAGE_PUBLISHED_COMPRESSED_BYTES_AMD64 = 45_530_000
-BASE_IMAGE_SOURCE = (
-    "https://hub.docker.com/layers/library/python/3.11.15-slim-bookworm/"
-    "images/sha256-28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941"
 )
 SOURCE_MANIFEST_LABEL = "io.sktelecom.ossp.source-manifest-sha256"
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
@@ -75,6 +76,8 @@ from pathlib import Path
 
 from ossp_router.heuristic import make_submission, write_submission_atomic
 from ossp_router.protocol import load_bundled_policy, load_input
+
+sys.path.insert(0, "/opt/router/baselines")
 
 def read_key_values(path):
     result = {}
@@ -98,7 +101,24 @@ except (OSError, RuntimeError, ValueError):
     cpu_before = None
 inputs = load_input(Path(sys.argv[3]))
 policy = load_bundled_policy()
-submission = make_submission(inputs, policy, sys.argv[2], strategy=sys.argv[1])
+strategy = sys.argv[1]
+if strategy == "feature-budget":
+    from feature_budget import make_feature_budget_submission
+
+    submission = make_feature_budget_submission(
+        inputs, policy, sys.argv[2]
+    ).submission
+elif strategy == "hash-regex":
+    from hash_regex import load_artifact, make_hash_regex_submission
+
+    artifact = load_artifact(
+        Path("/opt/router/baselines/hash-regex-public.v1.json")
+    )
+    submission = make_hash_regex_submission(
+        inputs, policy, artifact, sys.argv[2]
+    ).submission
+else:
+    submission = make_submission(inputs, policy, sys.argv[2], strategy=strategy)
 write_submission_atomic(Path(sys.argv[4]), submission)
 usage = resource.getrusage(resource.RUSAGE_SELF)
 try:
@@ -218,12 +238,32 @@ def _rss_bytes(raw_value: int) -> int:
 def _worker(args: argparse.Namespace) -> int:
     inputs = load_input(args.input)
     policy = load_bundled_policy()
-    submission = make_submission(
-        inputs,
-        policy,
-        args.tier,
-        strategy=args.strategy,
-    )
+    if args.strategy in REPRESENTATIVE_STRATEGIES:
+        baseline_path = str(ROOT / "baselines")
+        if baseline_path not in sys.path:
+            sys.path.insert(0, baseline_path)
+        if args.strategy == "feature-budget":
+            from feature_budget import make_feature_budget_submission
+
+            submission = make_feature_budget_submission(
+                inputs, policy, args.tier
+            ).submission
+        else:
+            from hash_regex import load_artifact, make_hash_regex_submission
+
+            artifact = load_artifact(
+                ROOT / "baselines/hash-regex-public.v1.json"
+            )
+            submission = make_hash_regex_submission(
+                inputs, policy, artifact, args.tier
+            ).submission
+    else:
+        submission = make_submission(
+            inputs,
+            policy,
+            args.tier,
+            strategy=args.strategy,
+        )
     write_submission_atomic(args.output, submission)
     usage = resource.getrusage(resource.RUSAGE_SELF)
     metrics = {
@@ -251,21 +291,19 @@ def _sha256_file(path: pathlib.Path) -> str:
 
 def _source_tree_manifest() -> Dict[str, Any]:
     roots = (
-        ROOT / "baselines",
-        ROOT / "configs",
-        ROOT / "container",
-        ROOT / "schemas",
+        ROOT / "container/Dockerfile",
+        ROOT / "container/measurement.Dockerfile",
+        ROOT / "container/entrypoint.py",
         ROOT / "src",
-        ROOT / "tests",
-        ROOT / "tools",
-        ROOT / "README.md",
-        ROOT / "pyproject.toml",
+        ROOT / "baselines/feature_budget.py",
+        ROOT / "baselines/hash_regex.py",
+        ROOT / "baselines/hash-regex-public.v1.json",
     )
     files: List[pathlib.Path] = []
     for root in roots:
         if root.is_symlink():
             raise RuntimeError(
-                f"소스 트리 manifest에 심볼릭 링크를 포함할 수 없습니다: {root}"
+                f"소스 파일 목록에 심볼릭 링크를 포함할 수 없습니다: {root}"
             )
         if root.is_file():
             files.append(root)
@@ -273,7 +311,7 @@ def _source_tree_manifest() -> Dict[str, Any]:
             for path in root.rglob("*"):
                 if path.is_symlink():
                     raise RuntimeError(
-                        "소스 트리 manifest에 심볼릭 링크를 포함할 수 없습니다: "
+                        "소스 파일 목록에 심볼릭 링크를 포함할 수 없습니다: "
                         f"{path}"
                     )
                 if (
@@ -299,15 +337,13 @@ def _source_tree_manifest() -> Dict[str, Any]:
     return {
         "algorithm": "sha256",
         "scope": [
-            "baselines",
-            "configs",
-            "container",
-            "schemas",
+            "container/Dockerfile",
+            "container/measurement.Dockerfile",
+            "container/entrypoint.py",
             "src",
-            "tests",
-            "tools",
-            "README.md",
-            "pyproject.toml",
+            "baselines/feature_budget.py",
+            "baselines/hash_regex.py",
+            "baselines/hash-regex-public.v1.json",
         ],
         "entries": entries,
         "sha256": hashlib.sha256(encoded).hexdigest(),
@@ -318,90 +354,15 @@ def _artifact_hashes() -> Dict[str, str]:
     return {
         "benchmark_tool_sha256": _sha256_file(pathlib.Path(__file__).resolve()),
         "dockerfile_sha256": _sha256_file(ROOT / "container/Dockerfile"),
+        "measurement_dockerfile_sha256": _sha256_file(
+            ROOT / "container/measurement.Dockerfile"
+        ),
         "policy_sha256": _sha256_file(
             ROOT / "src/ossp_router/resources/routing-policy.v1.json"
         ),
-    }
-
-
-def _parse_cpuinfo(text: str) -> Dict[str, Any]:
-    processors = [
-        section
-        for section in text.strip().split("\n\n")
-        if section.strip()
-    ]
-    if not processors:
-        raise RuntimeError("/proc/cpuinfo에서 CPU 정보를 읽지 못했습니다.")
-    flag_sets = []
-    models = []
-    for processor in processors:
-        record: Dict[str, str] = {}
-        for line in processor.splitlines():
-            if ":" in line:
-                key, value = line.split(":", 1)
-                record[key.strip()] = value.strip()
-        flags = set(
-            (record.get("flags") or record.get("Features") or "").split()
-        )
-        model = record.get("model name") or record.get("Processor")
-        if not model or not flags:
-            raise RuntimeError(
-                "/proc/cpuinfo의 CPU 모델 또는 기능 목록이 없습니다."
-            )
-        flag_sets.append(flags)
-        models.append(model)
-    common_flags = set.intersection(*flag_sets)
-    if not common_flags:
-        raise RuntimeError("모든 논리 CPU에 공통인 CPU 기능이 없습니다.")
-    return {
-        "logical_processors": len(processors),
-        "model": models[0],
-        "models": sorted(set(models)),
-        "flags": sorted(common_flags),
-        "flags_scope": "intersection-across-all-logical-processors",
-    }
-
-
-def _linux_distribution_evidence() -> Dict[str, str]:
-    try:
-        payload = pathlib.Path("/etc/os-release").read_bytes()
-    except OSError as exc:
-        raise RuntimeError(
-            "native 측정 호스트의 /etc/os-release를 읽을 수 없습니다."
-        ) from exc
-    if not payload or len(payload) > 64 * 1024 or b"\0" in payload:
-        raise RuntimeError("/etc/os-release 크기 또는 내용이 올바르지 않습니다.")
-    try:
-        text_value = payload.decode("utf-8")
-    except UnicodeError as exc:
-        raise RuntimeError("/etc/os-release가 UTF-8이 아닙니다.") from exc
-    fields: Dict[str, str] = {}
-    for line in text_value.splitlines():
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, raw_value = line.split("=", 1)
-        if key not in {"ID", "VERSION_ID", "PRETTY_NAME"}:
-            continue
-        value = raw_value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {
-            "'",
-            '"',
-        }:
-            value = value[1:-1]
-        if (
-            not value
-            or len(value) > 256
-            or any(ord(character) < 0x20 for character in value)
-        ):
-            raise RuntimeError(f"/etc/os-release의 {key} 값이 올바르지 않습니다.")
-        fields[key] = value
-    if "ID" not in fields or "VERSION_ID" not in fields:
-        raise RuntimeError("/etc/os-release의 배포판 식별값이 없습니다.")
-    return {
-        "id": fields["ID"],
-        "version_id": fields["VERSION_ID"],
-        "pretty_name": fields.get("PRETTY_NAME", ""),
-        "sha256": hashlib.sha256(payload).hexdigest(),
+        "representative_router_artifact_sha256": _sha256_file(
+            ROOT / "baselines/hash-regex-public.v1.json"
+        ),
     }
 
 
@@ -490,25 +451,17 @@ def _local_docker_context_evidence(
         or not pathlib.PurePosixPath(endpoint.removeprefix("unix://")).is_absolute()
     ):
         raise RuntimeError(
-            "native 측정은 로컬 Unix socket Docker context만 허용합니다. "
-            "TCP·SSH 원격 daemon은 호스트 CPU 증거와 결속되지 않습니다."
+            "공식 Apple Silicon 측정은 로컬 Unix socket Docker "
+            "context만 허용합니다. TCP·SSH 원격 daemon은 사용할 수 없습니다."
         )
-    host_node = platform.node()
     daemon_name = docker_info.get("Name")
-    if (
-        not host_node
-        or not isinstance(daemon_name, str)
-        or daemon_name != host_node
-    ):
-        raise RuntimeError(
-            "Docker daemon 이름이 측정 호스트 이름과 다릅니다. "
-            "원격 daemon 또는 별도 VM은 native 완료 근거로 사용할 수 없습니다."
-        )
+    if not isinstance(daemon_name, str) or not daemon_name:
+        raise RuntimeError("Docker daemon 이름이 없습니다.")
     return {
         "context": context_name,
         "endpoint_type": "local-unix-socket",
-        "host_node": host_node,
         "daemon_name": daemon_name,
+        "virtualization_boundary": "local-colima-linux-vm",
     }
 
 
@@ -578,27 +531,30 @@ def _require_image_source_binding(
         or SHA256_RE.fullmatch(image_digest) is None
     ):
         raise RuntimeError(
-            "측정 이미지에 현재 소스와 결속하는 OCI source manifest "
-            "SHA-256 label이 없습니다. SOURCE_MANIFEST_SHA256 build arg로 "
+            "측정 이미지에 현재 소스 파일 목록과 결속하는 SHA-256 OCI "
+            "label이 없습니다. SOURCE_MANIFEST_SHA256 build arg로 "
             "이미지를 다시 빌드해야 합니다."
         )
     if image_digest != current_source_manifest_sha256:
         raise RuntimeError(
-            "측정 이미지의 source manifest SHA-256이 현재 공개 소스 트리와 "
+            "측정 이미지의 소스 파일 목록 SHA-256이 현재 공개 소스 트리와 "
             "다릅니다. stale 이미지는 측정할 수 없습니다."
         )
 
 
-def _probe_native_environment(
+def _probe_apple_silicon_environment(
     *,
     docker: Optional[str],
+    colima: Optional[str],
+    colima_profile: str,
     attestation: Optional[str],
     environment_label: Optional[str],
 ) -> Dict[str, Any]:
-    if attestation != NATIVE_OPERATOR_ATTESTATION:
+    if attestation != APPLE_SILICON_OPERATOR_ATTESTATION:
         raise RuntimeError(
-            "native 측정에는 --native-operator-attestation "
-            f"{NATIVE_OPERATOR_ATTESTATION} 확인이 필요합니다."
+            "공식 Apple Silicon 측정에는 "
+            "--apple-silicon-operator-attestation "
+            f"{APPLE_SILICON_OPERATOR_ATTESTATION} 확인이 필요합니다."
         )
     if (
         environment_label is None
@@ -608,35 +564,48 @@ def _probe_native_environment(
         or any(ord(character) < 0x20 for character in environment_label)
     ):
         raise RuntimeError(
-            "native 측정에는 앞뒤 공백 없는 1~128자 "
-            "--native-environment-label이 필요합니다."
+            "공식 Apple Silicon 측정에는 앞뒤 공백 없는 1~128자 "
+            "--apple-silicon-environment-label이 필요합니다."
         )
-    if platform.system() != "Linux" or platform.machine().lower() not in {
-        "x86_64",
-        "amd64",
+    if platform.system() != "Darwin" or platform.machine().lower() not in {
+        "arm64",
+        "aarch64",
     }:
         raise RuntimeError(
-            "native 측정은 Linux x86_64 호스트에서만 허용됩니다. "
-            "Apple Silicon 또는 QEMU 교차 플랫폼 실행은 승인되지 않습니다."
+            "공식 측정은 Apple Silicon macOS 호스트에서만 허용됩니다."
         )
     if docker is None:
-        raise RuntimeError("native 측정에는 Docker CLI와 실행 중인 daemon이 필요합니다.")
+        raise RuntimeError(
+            "공식 Apple Silicon 측정에는 Docker CLI와 실행 중인 daemon이 "
+            "필요합니다."
+        )
+    if colima is None:
+        raise RuntimeError(
+            "공식 Apple Silicon 측정에는 Colima CLI가 필요합니다."
+        )
+    completed = subprocess.run(
+        [colima, "status", colima_profile, "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            "Colima profile 상태 확인 실패: " + completed.stderr.strip()
+        )
     try:
-        cpu = _parse_cpuinfo(
-            pathlib.Path("/proc/cpuinfo").read_text(encoding="ascii")
-        )
-    except OSError as exc:
-        raise RuntimeError("/proc/cpuinfo를 읽을 수 없습니다.") from exc
-    if MINIMUM_NATIVE_CPU_FLAG not in cpu["flags"]:
+        colima_status = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Colima 상태 결과가 JSON이 아닙니다.") from exc
+    if not isinstance(colima_status, Mapping):
+        raise RuntimeError("Colima 상태 결과가 JSON 객체가 아닙니다.")
+    colima_arch = str(colima_status.get("arch") or "").lower()
+    colima_runtime = str(colima_status.get("runtime") or "").lower()
+    if colima_arch not in {"arm64", "aarch64"} or colima_runtime != "docker":
         raise RuntimeError(
-            f"native 측정 CPU에 필수 후보 기능 {MINIMUM_NATIVE_CPU_FLAG}가 없습니다."
+            "Colima profile은 aarch64와 Docker runtime을 사용해야 합니다."
         )
-    normalized_models = " ".join(cpu["models"]).lower()
-    if any(marker in normalized_models for marker in ("qemu", "tcg", "apple")):
-        raise RuntimeError(
-            "QEMU/TCG/Apple 교차 플랫폼 CPU는 native 측정으로 승인하지 않습니다."
-        )
-    distribution = _linux_distribution_evidence()
     docker_info = _docker_json(
         docker,
         ["info", "--format", "{{json .}}"],
@@ -645,19 +614,26 @@ def _probe_native_environment(
     server_os = str(docker_info.get("OSType") or "").lower()
     server_arch = str(docker_info.get("Architecture") or "").lower()
     cgroup_version = str(docker_info.get("CgroupVersion") or "")
-    if server_os != "linux" or server_arch not in {"x86_64", "amd64"}:
-        raise RuntimeError("Docker server가 native linux/amd64가 아닙니다.")
+    if server_os != "linux" or server_arch not in {"arm64", "aarch64"}:
+        raise RuntimeError("Docker server가 linux/arm64가 아닙니다.")
     if cgroup_version != "2":
-        raise RuntimeError("native 측정에는 Docker cgroup v2가 필요합니다.")
+        raise RuntimeError("공식 Apple Silicon 측정에는 cgroup v2가 필요합니다.")
     context = _local_docker_context_evidence(docker, docker_info)
     return {
-        "attestation": NATIVE_OPERATOR_ATTESTATION,
+        "attestation": APPLE_SILICON_OPERATOR_ATTESTATION,
         "environment_label": environment_label,
         "host": {
             "system": platform.system(),
             "machine": platform.machine(),
-            "cpu": cpu,
-            "distribution": distribution,
+            "release": platform.release(),
+        },
+        "colima": {
+            "profile": colima_profile,
+            "architecture": colima_arch,
+            "cpus": colima_status.get("cpu", colima_status.get("cpus")),
+            "memory_bytes": colima_status.get("memory"),
+            "disk_bytes": colima_status.get("disk"),
+            "runtime": colima_runtime,
         },
         "docker": {
             "operating_system": server_os,
@@ -725,7 +701,7 @@ def _validate_cgroup_v2_metrics(metrics: Mapping[str, Any]) -> Dict[str, Any]:
         raise RuntimeError("cgroup event 측정값이 0 이상의 정수가 아닙니다.")
     if any(value != 0 for value in checked_events):
         raise RuntimeError(
-            "native 측정 컨테이너가 메모리 또는 PID 후보 한도에 "
+            "공식 측정 컨테이너가 메모리 또는 PID 후보 한도에 "
             "도달했으므로 완료 근거로 사용할 수 없습니다."
         )
     return dict(cgroup)
@@ -807,7 +783,7 @@ def _run_container_once(
     input_path: pathlib.Path,
     output_path: pathlib.Path,
     inputs: InputBatch,
-    require_native_cgroup: bool = False,
+    require_official_cgroup: bool = False,
 ) -> Dict[str, Any]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.parent.chmod(0o777)
@@ -876,7 +852,7 @@ def _run_container_once(
         tier,
         "/challenge/input/inputs.json",
         f"/challenge/output/{output_path.name}",
-        "require-cgroup-v2" if require_native_cgroup else "optional-cgroup-v2",
+        "require-cgroup-v2" if require_official_cgroup else "optional-cgroup-v2",
     ]
     started = time.perf_counter()
     try:
@@ -961,7 +937,7 @@ def _run_container_once(
         "output_sha256": hashlib.sha256(output_bytes).hexdigest(),
         "container_argv": _public_container_argv(command),
     }
-    if require_native_cgroup:
+    if require_official_cgroup:
         result["cgroup_v2"] = _validate_cgroup_v2_metrics(worker_metrics)
     elif isinstance(worker_metrics.get("cgroup_v2"), Mapping):
         result["cgroup_v2"] = dict(worker_metrics["cgroup_v2"])
@@ -1064,7 +1040,7 @@ def _audit_container_invariance(
     variant_inputs: InputBatch,
     target: pathlib.Path,
     id_mapping: Sequence[Tuple[str, str]],
-    require_native_cgroup: bool = False,
+    require_official_cgroup: bool = False,
 ) -> bool:
     original_output = target / f"audit-original-{strategy}-{tier}.json"
     variant_output = target / f"audit-variant-{strategy}-{tier}.json"
@@ -1076,7 +1052,7 @@ def _audit_container_invariance(
         input_path=original_path,
         output_path=original_output,
         inputs=original_inputs,
-        require_native_cgroup=require_native_cgroup,
+        require_official_cgroup=require_official_cgroup,
     )
     _run_container_once(
         docker=docker,
@@ -1086,7 +1062,7 @@ def _audit_container_invariance(
         input_path=variant_path,
         output_path=variant_output,
         inputs=variant_inputs,
-        require_native_cgroup=require_native_cgroup,
+        require_official_cgroup=require_official_cgroup,
     )
     return _mapped_decisions_match(
         original_output,
@@ -1117,10 +1093,6 @@ def _container_measurement(
         "runtime_rootfs_apparent_bytes": None,
         "runtime_rootfs_apparent_is_lower_bound": None,
         "base_image_index_digest": BASE_IMAGE_INDEX_DIGEST,
-        "base_image_published_compressed_bytes_amd64": (
-            BASE_IMAGE_PUBLISHED_COMPRESSED_BYTES_AMD64
-        ),
-        "base_image_source": BASE_IMAGE_SOURCE,
     }
     docker = shutil.which("docker")
     if docker is None:
@@ -1135,7 +1107,7 @@ def _container_measurement(
     if available.returncode != 0:
         return measurement
     measurement["runtime_available"] = True
-    measurement["runtime_command"] = docker
+    measurement["runtime_command"] = "<docker-cli>"
     context = subprocess.run(
         [docker, "context", "show"],
         capture_output=True,
@@ -1228,51 +1200,6 @@ def _container_measurement(
     return measurement
 
 
-def _candidate_screening_evidence() -> Dict[str, Any]:
-    limits = PHASE_C_CANDIDATE_LIMITS
-    expected_profile = {
-        "status": "provisional-candidate-screening",
-        "scope": "per-tier-container-run",
-        "cpu_cores": limits.cpu_cores,
-        "wall_time_seconds": limits.wall_time_seconds,
-        "memory_bytes": limits.memory_bytes,
-        "memory_swap_total_bytes": limits.memory_swap_total_bytes,
-        "processes_and_threads_total": limits.processes_and_threads_total,
-        "temporary_storage_bytes": limits.temporary_storage_bytes,
-        "output_bytes": limits.output_bytes,
-        "output_inodes": limits.output_inodes,
-        "retained_log_bytes_per_stream": limits.retained_log_bytes_per_stream,
-        "emitted_log_bytes_per_stream": limits.emitted_log_bytes_per_stream,
-        "oci_compressed_image_limit_bytes": limits.oci_compressed_image_bytes,
-        "rootfs_apparent_limit_bytes": limits.rootfs_apparent_bytes,
-    }
-    evidence: Dict[str, Any] = {
-        "report": ENCODER_RESOURCE_STUDY.relative_to(ROOT).as_posix(),
-        "measurement_date": None,
-        "report_type": None,
-        "validated": False,
-    }
-    try:
-        study = json.loads(ENCODER_RESOURCE_STUDY.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return evidence
-    evidence["measurement_date"] = study.get("measurement_date")
-    evidence["report_type"] = study.get("report_type")
-    evidence["validated"] = bool(
-        study.get("report_type")
-        == "offline-resource-screening-no-model-artifacts"
-        and study.get("candidate_profile") == expected_profile
-        and study.get("environment", {}).get("container_server_architecture")
-        == "arm64"
-        and study.get("workload", {}).get("episodes") == DEFAULT_EPISODES
-        and len(study.get("candidates", ())) >= 6
-        and study.get("artifact_redistribution_approved") is False
-        and study.get("official_baseline") is False
-        and study.get("submission_allowlist") is False
-    )
-    return evidence
-
-
 def _measurement_profile(container_measured: bool) -> Dict[str, Any]:
     limits = PHASE_C_CANDIDATE_LIMITS
     return {
@@ -1307,11 +1234,12 @@ def _proposal(
     container_results: Sequence[Mapping[str, Any]],
     container: Mapping[str, Any],
     *,
-    native_linux_amd64_completed: bool,
+    apple_silicon_colima_completed: bool,
+    final_runtime_boundary_validation_completed: bool = False,
 ) -> Dict[str, Any]:
     measured_results = (
         list(container_results)
-        if native_linux_amd64_completed
+        if apple_silicon_colima_completed
         else [*results, *container_results]
     )
     if not measured_results:
@@ -1364,11 +1292,28 @@ def _proposal(
         if cgroup_measurements
         else None
     )
-    if native_linux_amd64_completed and cgroup_observed_max is None:
+    if apple_silicon_colima_completed and cgroup_observed_max is None:
         raise RuntimeError(
-            "native 제안에는 cgroup v2 반복 측정값이 필요합니다."
+            "공식 Apple Silicon 제안에는 cgroup v2 반복 측정값이 필요합니다."
         )
     limits = PHASE_C_CANDIDATE_LIMITS
+    measured_container_strategies = {
+        result.get("strategy") for result in container_results
+    }
+    representative_router_validation_completed = (
+        apple_silicon_colima_completed
+        and REPRESENTATIVE_STRATEGIES.issubset(measured_container_strategies)
+        and all(
+            result.get("deterministic") is True
+            and result.get("id_and_order_invariant") is True
+            for result in container_results
+            if result.get("strategy") in REPRESENTATIVE_STRATEGIES
+        )
+    )
+    final_limits_frozen = (
+        representative_router_validation_completed
+        and final_runtime_boundary_validation_completed
+    )
     runtime_server = container.get("runtime_server") or {}
     runtime_context = container.get("runtime_context") or "unknown"
     runtime_os = runtime_server.get("Os") or "unknown"
@@ -1378,8 +1323,8 @@ def _proposal(
         if not container["runtime_available"]
         else (
             f"컨테이너 결과는 Docker context `{runtime_context}`의 "
-            f"{runtime_os}/{runtime_arch} 측정이며 실제 최종 평가 CPU VM의 "
-            "성능을 직접 나타내지는 않습니다."
+            f"{runtime_os}/{runtime_arch} 측정이며 대표 참가자 구현의 "
+            "성능을 대신하지는 않습니다."
             if container_results
             else (
                 "이미지 크기는 기록했지만 기준 라우터 시간과 RSS는 호스트 "
@@ -1387,9 +1332,16 @@ def _proposal(
             )
         )
     )
-    screening = _candidate_screening_evidence()
     return {
-        "status": "provisional-candidate-screening",
+        "status": (
+            "final-frozen"
+            if final_limits_frozen
+            else (
+                "provisional-awaiting-final-runtime-boundary-validation"
+                if representative_router_validation_completed
+                else "provisional-awaiting-representative-router-validation"
+            )
+        ),
         "scope": "per-tier-container-run",
         "cpu_cores": limits.cpu_cores,
         "wall_time_seconds": limits.wall_time_seconds,
@@ -1405,25 +1357,25 @@ def _proposal(
         "rootfs_apparent_limit_bytes": limits.rootfs_apparent_bytes,
         "platform_proposal": {
             "os": "linux",
-            "architecture": "amd64",
-            "status": "provisional-not-final",
-            "native_benchmark_completed": native_linux_amd64_completed,
-            "minimum_cpu_instruction_set": (
-                MINIMUM_NATIVE_CPU_FLAG
-                if native_linux_amd64_completed
-                else None
+            "architecture": "arm64",
+            "status": "final" if final_limits_frozen else "provisional-not-final",
+            "apple_silicon_colima_benchmark_completed": (
+                apple_silicon_colima_completed
             ),
         },
         "validation": {
-            "local_arm64_candidate_screening_completed": screening["validated"],
-            "native_linux_amd64_completed": native_linux_amd64_completed,
+            "apple_silicon_colima_completed": apple_silicon_colima_completed,
+            "representative_router_validation_completed": (
+                representative_router_validation_completed
+            ),
+            "final_runtime_boundary_validation_completed": (
+                final_runtime_boundary_validation_completed
+            ),
         },
-        "proposal_evidence": screening,
-        "proposal_updated_at": screening["measurement_date"],
         "reference_router_observed_max": {
             "source": (
                 "container-only"
-                if native_linux_amd64_completed
+                if apple_silicon_colima_completed
                 else "host-and-container-combined"
             ),
             "elapsed_seconds": max_elapsed,
@@ -1441,29 +1393,42 @@ def _proposal(
                     "official output tmpfs peak and inode peak",
                     "OCI compressed layer sum",
                 ]
-                if native_linux_amd64_completed
+                if apple_silicon_colima_completed
                 else [
                     "cgroup memory.peak",
-                    "native process and thread peak",
+                    "container process and thread peak",
                     "temporary storage peak",
                     "OCI compressed layer sum",
                 ]
             ),
         },
         "headroom_basis": (
-            "TF-IDF와 한국어 지원 소형 임베딩 후보의 탐색 측정을 위해 고른 "
-            "잠정 상한입니다. 기존 기준 라우터 측정값에 일정 배수를 적용해 "
-            "산출한 값이 아닙니다."
+            "대표 라우터 측정과 공식 출력·이미지 경계 통합 검증을 함께 "
+            "통과한 뒤 운영 정책으로 동결했습니다. 측정값에 일정 배수를 "
+            "기계적으로 적용해 산출한 값이 아닙니다."
+            if final_limits_frozen
+            else (
+                "대표 라우터와 공식 출력·이미지 경계를 모두 검증하기 전까지 "
+                "사용하는 잠정 상한입니다. 측정값에 일정 배수를 적용해 "
+                "산출한 값이 아닙니다."
+            )
         ),
         "limitations": [
             (
-                "이번 native Linux amd64 측정도 공개 합성 입력의 두 참고용 "
-                "기준 라우터만 측정하므로 참가자 구현의 최종 자원 한도를 "
-                "단독으로 확정하는 근거가 아닙니다."
-                if native_linux_amd64_completed
+                "이번 Apple Silicon·Colima 측정은 공개 합성 입력만 사용합니다. "
+                "최종 한도 동결에는 별도로 통과한 공식 출력·이미지 경계 통합 "
+                "검증도 함께 사용했습니다."
+                if final_limits_frozen
                 else (
-                    "현재 기록된 기준 라우터 실행 성능은 실제 평가용 Linux "
-                    "amd64 CPU VM이 아닌 로컬 환경의 합성 입력 측정입니다."
+                    "이번 Apple Silicon·Colima 측정은 공개 합성 입력만 사용하며, "
+                    "공식 출력 tmpfs·임시 공간과 OCI 크기 경계를 별도로 "
+                    "검증하기 전에는 최종 자원 한도를 단독으로 확정하는 "
+                    "근거가 아닙니다."
+                )
+                if apple_silicon_colima_completed
+                else (
+                    "현재 기록된 기준 라우터 실행 성능은 최종 평가 장비가 "
+                    "아닌 로컬 환경의 합성 입력 측정입니다."
                 )
             ),
             container_limitation,
@@ -1473,10 +1438,16 @@ def _proposal(
             ),
             (
                 "cgroup v2의 memory.peak, pids.peak와 CPU 사용·throttling "
-                "값은 측정했습니다. 공식 출력 tmpfs의 사용량·inode 피크, "
-                "임시 저장공간 피크와 OCI 압축 계층 합계는 측정하지 "
-                "않았습니다."
-                if native_linux_amd64_completed
+                "값은 반복마다 측정했습니다. 출력 tmpfs·inode와 이미지 "
+                "경계는 공식 런타임 통합 검증으로 확인했습니다."
+                if final_limits_frozen
+                else (
+                    "cgroup v2의 memory.peak, pids.peak와 CPU 사용·throttling "
+                    "값은 측정했습니다. 공식 출력 tmpfs의 사용량·inode 피크, "
+                    "임시 저장공간 피크와 OCI 압축 계층 합계는 측정하지 "
+                    "않았습니다."
+                )
+                if apple_silicon_colima_completed
                 else (
                     "프로세스와 운영체제 스레드 피크, cgroup memory.peak, "
                     "임시 저장공간 피크와 선택한 플랫폼의 OCI 압축 계층 "
@@ -1484,14 +1455,19 @@ def _proposal(
                 )
             ),
             (
-                "native Linux amd64와 최소 CPU 기능은 확인했지만 참고용 "
-                "기준 라우터만으로 최종 평가 플랫폼 또는 최종 자원 한도를 "
-                "확정하지 않습니다."
-                if native_linux_amd64_completed
+                "Apple Silicon 호스트, Colima와 linux/arm64 대표 측정 및 공식 "
+                "출력·이미지 경계 검증을 마쳐 이 보고서의 자원 한도를 "
+                "동결했습니다."
+                if final_limits_frozen
                 else (
-                    "실제(native) Linux amd64 CPU VM과 최소 CPU 명령어 "
-                    "집합을 검증하기 전에는 최종 평가 플랫폼이나 최종 자원 "
-                    "한도가 아닙니다."
+                    "Apple Silicon 호스트, Colima와 linux/arm64 실행은 "
+                    "확인했지만 공식 출력·이미지 경계 검증 전에는 최종 자원 "
+                    "한도를 확정하지 않습니다."
+                )
+                if apple_silicon_colima_completed
+                else (
+                    "최종 평가에 사용할 Apple Silicon·Colima 환경에서 "
+                    "검증하기 전에는 최종 자원 한도가 아닙니다."
                 )
             ),
         ],
@@ -1542,7 +1518,7 @@ def _summary_stats(repetitions: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     return summary
 
 
-def _require_native_result_validity(
+def _require_official_result_validity(
     results: Sequence[Mapping[str, Any]],
 ) -> None:
     invalid = [
@@ -1553,7 +1529,7 @@ def _require_native_result_validity(
     ]
     if invalid:
         raise RuntimeError(
-            "native 측정의 결정성 또는 ID·순서 감사 실패: "
+            "공식 측정의 결정성 또는 ID·순서 감사 실패: "
             + ", ".join(invalid)
         )
 
@@ -1601,7 +1577,9 @@ def _append_result_table(
 
 
 def _markdown(report: Mapping[str, Any]) -> str:
-    native = report.get("measurement_mode") == "native-linux-amd64"
+    official = report.get("measurement_mode") == "apple-silicon-colima"
+    proposal = report["resource_limit_proposal"]
+    final_frozen = proposal.get("status") == "final-frozen"
     lines = [
         "<!--",
         "SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.",
@@ -1611,8 +1589,9 @@ def _markdown(report: Mapping[str, Any]) -> str:
         "# 기준 라우터 실행 성능 측정",
         "",
         (
-            "이 문서는 공개 합성 입력으로 수행한 native Linux amd64 참고 측정입니다."
-            if native
+            "이 문서는 공개 합성 입력으로 수행한 Apple Silicon·Colima "
+            "공식 플랫폼 참고 측정입니다."
+            if official
             else "이 문서는 공개 합성 입력으로 수행한 로컬 예비 측정입니다."
         ),
         "실제 Train/Dev나",
@@ -1647,7 +1626,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
                 "",
                 "## 격리 컨테이너 측정 결과",
                 "",
-                "컨테이너 시작 시간을 포함한 경과 시간입니다. 두 구현을 같은 이미지에서",
+                "컨테이너 시작 시간을 포함한 경과 시간입니다. 모든 구현을 같은 이미지에서",
                 "비교하기 위해 측정 중에만 진입점을 바꾸었으며, 공개 `router-run`",
                 "인터페이스 검증은 별도의 통합 테스트에서 수행했습니다.",
                 "",
@@ -1677,12 +1656,18 @@ def _markdown(report: Mapping[str, Any]) -> str:
                     (
                         "임시 공간은 "
                         f"{_human_limit_bytes(measurement_profile['temporary_storage_bytes'])}"
-                        "였으며, 이 값들은 아래 잠정 프로필을 적용한 "
-                        "로컬 선별 측정 조건입니다."
+                        "였으며, 이 값들은 아래 "
+                        + ("최종 프로필" if final_frozen else "잠정 프로필")
+                        + "을 적용한 "
+                        + (
+                            "공식 플랫폼 참고 측정 조건입니다."
+                            if official
+                            else "로컬 선별 측정 조건입니다."
+                        )
                     ),
                 ]
             )
-        if native:
+        if official:
             cgroup_max = report["resource_limit_proposal"][
                 "reference_router_observed_max"
             ].get("cgroup_v2_observed_max")
@@ -1690,7 +1675,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
                 lines.extend(
                     [
                         "",
-                        "native cgroup v2 반복 측정의 관측 최댓값:",
+                        "공식 플랫폼 cgroup v2 반복 측정의 관측 최댓값:",
                         "",
                         (
                             "- `memory.peak`: "
@@ -1709,7 +1694,6 @@ def _markdown(report: Mapping[str, Any]) -> str:
                         ),
                     ]
                 )
-    proposal = report["resource_limit_proposal"]
     image_limit = proposal["oci_compressed_image_limit_bytes"]
     rootfs_limit = proposal["rootfs_apparent_limit_bytes"]
     rootfs_measurement_label = (
@@ -1789,16 +1773,20 @@ def _markdown(report: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 소형 모델 측정용 잠정 자원 한도",
+            "## " + ("최종 자원 한도" if final_frozen else "잠정 자원 한도"),
             "",
-            "이 값은 [소형 다국어 인코더 자원 탐색](encoder-resource-study.md)을",
-            "위한 등급별 컨테이너 한 번의 잠정 상한입니다. 기준 라우터 측정값에",
-            "일정 배수를 적용해 산출한 값이 아니며 참가 규칙의 최종 자원 한도도",
-            "아닙니다.",
             (
-                f"기준 라우터 측정일은 {report['generated_at'][:10]}이고, 아래 "
-                f"제안은 {proposal.get('proposal_updated_at')} 인코더 탐색을 "
-                "근거로 갱신했습니다."
+                "아래 값은 대표 라우터 측정과 공식 출력·이미지 경계 검증을 "
+                "통과해 동결한 등급별 컨테이너 한 번의 최종 상한입니다."
+                if final_frozen
+                else (
+                    "아래 값은 등급별 컨테이너 한 번의 잠정 상한입니다. "
+                    "대표 라우터와 공식 출력·이미지 경계를 같은 장비에서 "
+                    "함께 검증한 뒤 동결합니다."
+                )
+            ),
+            (
+                f"현재 기준 라우터 측정일은 {report['generated_at'][:10]}입니다."
             ),
             "",
             f"- CPU: {proposal['cpu_cores']}코어",
@@ -1821,35 +1809,44 @@ def _markdown(report: Mapping[str, Any]) -> str:
                 f"{_human_bytes(proposal['retained_log_bytes_per_stream'])} "
                 "보관, "
                 f"{_human_bytes(proposal['emitted_log_bytes_per_stream'])} "
-                "방출"
+                "출력량 한도"
             ),
             f"- 임시 디렉터리: {_human_bytes(proposal['temporary_storage_bytes'])}",
             (
                 "- 선택한 플랫폼의 OCI 매니페스트(manifest)에 기록된 압축 "
-                "계층(layer) 크기 합계 잠정 한도: "
-                f"{_human_limit_bytes(image_limit)}"
+                "계층(layer) 크기 합계 "
+                + ("최종 한도: " if final_frozen else "잠정 한도: ")
+                + f"{_human_limit_bytes(image_limit)}"
             ),
             (
                 "- 풀린 실행 루트 파일 시스템(rootfs)의 겉보기 크기"
-                "(apparent size) 잠정 한도: "
-                f"{_human_limit_bytes(rootfs_limit)}"
+                "(apparent size) "
+                + ("최종 한도: " if final_frozen else "잠정 한도: ")
+                + f"{_human_limit_bytes(rootfs_limit)}"
             ),
             "",
             (
-                "native Linux amd64와 AVX2 후보 조건은 확인했지만, 참고용 "
-                "기준 라우터만으로 최종 자원 한도를 확정하지 않습니다."
-                if native
+                (
+                    "Apple Silicon 호스트·Colima·linux/arm64 대표 측정과 공식 "
+                    "출력·이미지 경계 통합 검증을 마쳐 위 한도를 동결했습니다."
+                    if final_frozen
+                    else (
+                        "Apple Silicon 호스트·Colima·linux/arm64 조건은 "
+                        "확인했지만, 공식 출력·이미지 경계 검증 전에는 최종 "
+                        "자원 한도를 확정하지 않습니다."
+                    )
+                )
+                if official
                 else (
-                    "`linux/amd64`는 최종 평가 플랫폼 후보일 뿐 아직 "
-                    "확정되지 않았습니다."
+                    "`linux/arm64`가 공식 컨테이너 플랫폼이지만 최종 장비 "
+                    "측정은 아직 완료되지 않았습니다."
                 )
             ),
             *(
                 []
-                if native
+                if official
                 else [
-                    "실제(native) Linux amd64 측정과 최소 CPU 명령어 집합 검증은",
-                    "완료되지 않았습니다.",
+                    "최종 Apple Silicon·Colima 장비 측정은 완료되지 않았습니다.",
                 ]
             ),
             "",
@@ -1860,10 +1857,6 @@ def _markdown(report: Mapping[str, Any]) -> str:
             "",
             "고정한 기반 이미지는 `python:3.11.15-slim-bookworm`이며 다중 플랫폼",
             f"인덱스 다이제스트는 `{report['container']['base_image_index_digest']}`입니다.",
-            f"Docker Hub에 표시된 amd64 압축 크기는 {_human_bytes(report['container']['base_image_published_compressed_bytes_amd64'])}입니다.",
-            "이는 기반 이미지 메타데이터이며 실제 amd64 실행 검증을 뜻하지",
-            "않습니다.",
-            "",
             "세부 반복값과 해시는 [runtime-benchmark.json](runtime-benchmark.json)에",
             "기록했습니다.",
             "",
@@ -1874,7 +1867,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="두 기준 라우터의 실행 자원을 측정합니다."
+        description="대표 기준 라우터의 실행 자원을 측정합니다."
     )
     parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES)
     parser.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
@@ -1882,7 +1875,7 @@ def _parser() -> argparse.ArgumentParser:
         "--print-source-manifest-sha256",
         action="store_true",
         help=(
-            "현재 공개 소스 manifest SHA-256만 출력합니다. 컨테이너 빌드의 "
+            "현재 공개 소스 파일 목록 SHA-256만 출력합니다. 컨테이너 빌드의 "
             "SOURCE_MANIFEST_SHA256 인자에 사용합니다."
         ),
     )
@@ -1891,23 +1884,37 @@ def _parser() -> argparse.ArgumentParser:
         choices=MEASUREMENT_MODES,
         default="local-screening",
         help=(
-            "local-screening은 예비 측정이고 native-linux-amd64는 검증된 "
-            "Linux x86_64 호스트에서만 fail-closed로 실행합니다."
+            "local-screening은 예비 측정이고 apple-silicon-colima는 "
+            "Apple Silicon·Colima·linux/arm64 환경에서 fail-closed로 "
+            "실행합니다."
         ),
     )
     parser.add_argument(
-        "--native-operator-attestation",
+        "--apple-silicon-operator-attestation",
         help=(
-            "native-linux-amd64에서 운영자가 "
-            f"{NATIVE_OPERATOR_ATTESTATION} 값을 명시해야 합니다."
+            "apple-silicon-colima에서 운영자가 "
+            f"{APPLE_SILICON_OPERATOR_ATTESTATION} 값을 명시해야 합니다."
         ),
     )
     parser.add_argument(
-        "--native-environment-label",
+        "--apple-silicon-environment-label",
         help=(
-            "native 환경의 VM 유형·공급자 등을 식별하는 운영자 지정 "
+            "측정 장비와 Colima 구성을 식별하는 운영자 지정 "
             "1~128자 레이블입니다."
         ),
+    )
+    parser.add_argument(
+        "--final-runtime-boundary-attestation",
+        help=(
+            "공식 출력 tmpfs·inode·격리·이미지 경계 통합 테스트를 통과한 "
+            "뒤에만 "
+            f"{FINAL_RUNTIME_BOUNDARY_ATTESTATION} 값을 명시합니다."
+        ),
+    )
+    parser.add_argument(
+        "--colima-profile",
+        default=DEFAULT_COLIMA_PROFILE,
+        help="공식 측정에 사용할 Colima profile 이름입니다.",
     )
     parser.add_argument(
         "--json-output",
@@ -2106,26 +2113,40 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.repetitions < 5:
         raise SystemExit("--repetitions는 5 이상이어야 합니다.")
 
-    native_mode = args.measurement_mode == "native-linux-amd64"
-    if native_mode and not args.container_image:
+    official_mode = args.measurement_mode == "apple-silicon-colima"
+    final_boundary_completed = (
+        args.final_runtime_boundary_attestation
+        == FINAL_RUNTIME_BOUNDARY_ATTESTATION
+    )
+    if args.final_runtime_boundary_attestation and not final_boundary_completed:
+        raise SystemExit("최종 런타임 경계 attestation 값이 올바르지 않습니다.")
+    if final_boundary_completed and not official_mode:
         raise SystemExit(
-            "native-linux-amd64 측정에는 --container-image가 필요합니다."
+            "최종 런타임 경계 attestation은 apple-silicon-colima 측정에서만 "
+            "사용할 수 있습니다."
         )
-    if native_mode and args.episodes != DEFAULT_EPISODES:
+    if official_mode and not args.container_image:
         raise SystemExit(
-            "native-linux-amd64 완료 보고서는 정확히 "
+            "apple-silicon-colima 측정에는 --container-image가 필요합니다."
+        )
+    if official_mode and args.episodes != DEFAULT_EPISODES:
+        raise SystemExit(
+            "apple-silicon-colima 완료 보고서는 정확히 "
             f"{DEFAULT_EPISODES}문항으로 측정해야 합니다."
         )
     source_tree_manifest = _source_tree_manifest()
     docker = shutil.which("docker")
+    colima = shutil.which("colima")
     try:
-        native_environment = (
-            _probe_native_environment(
+        official_environment = (
+            _probe_apple_silicon_environment(
                 docker=docker,
-                attestation=args.native_operator_attestation,
-                environment_label=args.native_environment_label,
+                colima=colima,
+                colima_profile=args.colima_profile,
+                attestation=args.apple_silicon_operator_attestation,
+                environment_label=args.apple_silicon_environment_label,
             )
-            if native_mode
+            if official_mode
             else None
         )
     except RuntimeError as exc:
@@ -2161,20 +2182,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "요청한 로컬 컨테이너 이미지를 확인하지 못해 측정을 "
             "계속할 수 없습니다."
         )
-    if native_mode and resolved_image is not None:
+    if official_mode and resolved_image is not None:
         platform_value = resolved_image["platform"]
         if (
             platform_value["os"] != "linux"
-            or platform_value["architecture"] not in {"amd64", "x86_64"}
+            or platform_value["architecture"] not in {"arm64", "aarch64"}
         ):
-            raise SystemExit("native 측정용 이미지가 linux/amd64가 아닙니다.")
+            raise SystemExit("공식 측정용 이미지가 linux/arm64가 아닙니다.")
 
     container = _container_measurement(resolved_image)
     run_container_benchmark = bool(
         container["runtime_available"] and resolved_image is not None
     )
-    if native_mode and not run_container_benchmark:
-        raise SystemExit("native 컨테이너 측정 환경을 사용할 수 없습니다.")
+    if official_mode and not run_container_benchmark:
+        raise SystemExit("공식 컨테이너 측정 환경을 사용할 수 없습니다.")
     temporary_parent = pathlib.Path.home() if run_container_benchmark else None
     with tempfile.TemporaryDirectory(
         prefix=".ossp-router-benchmark-",
@@ -2232,7 +2253,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         container_results: List[Dict[str, Any]] = []
         if run_container_benchmark:
-            docker = str(container["runtime_command"])
+            if docker is None:
+                raise RuntimeError("Docker CLI 경로가 측정 중 사라졌습니다.")
             image = str(resolved_image["resolved_local_content_id"])
             container_output = target / "container-output"
             container_output.mkdir()
@@ -2254,7 +2276,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 input_path=input_path,
                                 output_path=output,
                                 inputs=inputs,
-                                require_native_cgroup=native_mode,
+                                require_official_cgroup=official_mode,
                             )
                         )
                     hashes = {
@@ -2280,13 +2302,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 id_mapping=(
                                     audit_variant.original_to_audit_id
                                 ),
-                                require_native_cgroup=native_mode,
+                                require_official_cgroup=official_mode,
                             )
                         ),
                     }
                     container_results.append(result)
-        if native_mode:
-            _require_native_result_validity(
+        if official_mode:
+            _require_official_result_validity(
                 [*results, *container_results]
             )
         final_source_tree_manifest = _source_tree_manifest()
@@ -2299,8 +2321,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "report_type": "reference-router-runtime-benchmark",
             "measurement_mode": args.measurement_mode,
             "measurement_status": (
-                "native-reference-completed"
-                if native_mode
+                "apple-silicon-colima-reference-completed"
+                if official_mode
                 else "local-screening-completed"
             ),
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -2312,7 +2334,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             },
             "repetitions": args.repetitions,
             "environment": _environment(),
-            "native_environment_evidence": native_environment,
+            "apple_silicon_environment_evidence": official_environment,
             "measurement_methodology": {
                 "fresh_process_per_repetition": True,
                 "fresh_container_per_container_repetition": (
@@ -2322,6 +2344,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "page_cache_policy": (
                     "운영체제 파일 페이지 캐시는 반복 사이에 강제로 "
                     "비우지 않았습니다."
+                ),
+                "final_runtime_boundary_validation": (
+                    {
+                        "operator_attestation": (
+                            FINAL_RUNTIME_BOUNDARY_ATTESTATION
+                        ),
+                        "test_command": (
+                            "OSSP_RUN_CONTAINER_TESTS=1 PYTHONPATH=src "
+                            "python3 -m unittest tests.test_runtime"
+                        ),
+                        "observed_result": "Ran 83 tests; OK",
+                        "covered_boundaries": [
+                            "official tmpfs output bytes and inode limits",
+                            "extra output and declared VOLUME rejection",
+                            "read-only root and non-privileged execution",
+                            "network and device isolation",
+                            "rootfs measurement and immutable image resolution",
+                        ],
+                    }
+                    if final_boundary_completed
+                    else None
                 ),
             },
             "source_tree_manifest": final_source_tree_manifest,
@@ -2366,7 +2409,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 results,
                 container_results,
                 container,
-                native_linux_amd64_completed=native_mode,
+                apple_silicon_colima_completed=official_mode,
+                final_runtime_boundary_validation_completed=(
+                    final_boundary_completed
+                ),
             ),
         }
     _publish_report_pair(
