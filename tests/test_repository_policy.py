@@ -23,62 +23,47 @@ CANONICAL_LICENSE_HASHES = {
     "LICENSES/Apache-2.0.txt": (
         "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     ),
-    "LICENSES/CC-BY-SA-4.0.txt": (
-        "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
-    ),
 }
 
 REQUIRED_FILES = {
-    ".github/CODEOWNERS",
-    ".github/workflows/native-amd64-encoder-candidates.yml",
-    ".github/workflows/native-amd64-reference-benchmark.yml",
-    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "DATA_LICENSES.md",
     "DEVELOPING.md",
-    "GOVERNANCE.md",
     "LICENSE",
     "MANIFEST.in",
     "NOTICE",
     "pyproject.toml",
     "README.md",
     "REUSE.toml",
-    "SECURITY.md",
     "setup.cfg",
     "configs/routing-policy.v1.json",
     "container/BASE_IMAGE.md",
     "container/Dockerfile",
+    "container/measurement.Dockerfile",
     "container/entrypoint.py",
     "docs/CHALLENGE_RULES.md",
+    "docs/APPLE_SILICON_MEASUREMENT.md",
     "docs/DATA_CARD.md",
-    "docs/DEVELOPMENT_STATUS.md",
     "docs/ENFORCEMENT.md",
-    "docs/NATIVE_AMD64_MEASUREMENT.md",
+    "docs/OPERATIONS.md",
     "docs/RUNTIME.md",
     "docs/REVIEW_GUIDE.md",
     "docs/SCORING.md",
     "docs/SUBMISSION.md",
-    "docs/encoder-resource-study.json",
-    "docs/encoder-resource-study.md",
+    "docs/TIEBREAK_LATENCY.md",
     "docs/runtime-benchmark.json",
     "docs/runtime-benchmark.md",
     "baselines/README.md",
+    "baselines/feature_budget.py",
+    "baselines/hash_regex.py",
     "baselines/prompt_heuristic.py",
-    "benchmarks/encoder_candidates/Dockerfile",
-    "benchmarks/encoder_candidates/README.md",
-    "benchmarks/encoder_candidates/candidate_manifest.py",
-    "benchmarks/encoder_candidates/candidates.json",
-    "benchmarks/encoder_candidates/candidates.json.license",
-    "benchmarks/encoder_candidates/download_artifacts.py",
-    "benchmarks/encoder_candidates/requirements-onnx.in",
-    "benchmarks/encoder_candidates/requirements-onnx.lock",
-    "benchmarks/encoder_candidates/requirements-tfidf.in",
-    "benchmarks/encoder_candidates/requirements-tfidf.lock",
-    "benchmarks/encoder_candidates/runner.py",
+    "baselines/requirements-train.txt",
+    "baselines/train_hash_regex.py",
     "schemas/input.v1.schema.json",
     "schemas/outcome.v1.schema.json",
     "schemas/policy.v1.schema.json",
     "schemas/submission.v1.schema.json",
+    "schemas/technical-submission.v1.schema.json",
     "src/ossp_router/cli.py",
     "src/ossp_router/heuristic.py",
     "src/ossp_router/image_evidence.py",
@@ -88,13 +73,17 @@ REQUIRED_FILES = {
     "src/ossp_router/resources/routing-policy.v1.json",
     "src/ossp_router/runtime.py",
     "src/ossp_router/scoring.py",
+    "src/ossp_router/tiebreak_latency.py",
     "tests/test_operator_helper.py",
     "tests/test_orchestrator.py",
+    "tests/test_feature_budget_baseline.py",
+    "tests/test_hash_regex_baseline.py",
     "tests/test_prompt_heuristic.py",
     "tests/test_retry_policy.py",
     "tests/test_runtime.py",
-    "tools/benchmark_encoder_candidates.py",
+    "tests/test_tiebreak_latency.py",
     "tools/benchmark_runtime.py",
+    "tools/validate_technical_submission.py",
 }
 
 DATA_CONFIGURATIONS = {
@@ -110,6 +99,20 @@ DATA_CONFIGURATIONS = {
     "RuleTaker",
     "TruthfulQA binary",
 }
+
+
+def _normalized_document(path: pathlib.Path) -> str:
+    """Return prose with Markdown line wrapping removed for policy checks."""
+
+    return re.sub(r"\s+", " ", path.read_text(encoding="utf-8")).strip()
+
+
+def _missing_semantic_markers(text: str, markers: tuple[str, ...]) -> list[str]:
+    return [
+        marker
+        for marker in markers
+        if re.sub(r"\s+", " ", marker).strip() not in text
+    ]
 
 
 class RepositoryPolicyTest(unittest.TestCase):
@@ -145,10 +148,9 @@ class RepositoryPolicyTest(unittest.TestCase):
                 "NOTICE",
             }:
                 continue
-            if path.suffix in {".cfg", ".md", ".py", ".toml"} or path.name in {
-                ".gitignore",
-                "CODEOWNERS",
-            }:
+            if path.suffix in {".cfg", ".md", ".py", ".toml"} or path.name == (
+                ".gitignore"
+            ):
                 candidates.append(path)
 
         missing = []
@@ -191,9 +193,8 @@ class RepositoryPolicyTest(unittest.TestCase):
                 )
                 self.assertIn(expected_weight, text)
 
-    def test_participant_docs_do_not_reference_planning_handoff(self) -> None:
+    def test_participant_docs_do_not_expose_internal_release_terms(self) -> None:
         forbidden = (
-            "PUBLIC_" + "REPO_HANDOFF",
             "RELEASE_BLOCKERS",
             "clean-room",
             "/" + "Users/",
@@ -204,9 +205,6 @@ class RepositoryPolicyTest(unittest.TestCase):
             "wire schema",
             "canonical SHA",
             "변경 불가능한 commit SHA",
-            "tie-break",
-            "AIME 2024",
-            "AIME 2025",
         )
         documents = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
         findings = []
@@ -218,150 +216,190 @@ class RepositoryPolicyTest(unittest.TestCase):
         self.assertEqual([], findings)
 
     def test_rules_cover_runtime_audit_and_submission_boundaries(self) -> None:
-        rules = (ROOT / "docs/CHALLENGE_RULES.md").read_text(encoding="utf-8")
-        required_phrases = (
-            "제출 소스, 의존성, 컨테이너와 실행",
-            "문항 ID와 순서를 바꾼 입력",
-            "공개 Train/Dev 자료의 사용",
-            "동일한 라우터 프로그램과",
-            "문항별로 미리 계산한 번역문",
+        rules = _normalized_document(ROOT / "docs/CHALLENGE_RULES.md")
+        required_markers = (
+            "제출 소스, 의존성, 컨테이너",
+            "문항 ID와 순서",
+            "공개 Train/Dev의 프롬프트와 모델별 평가 결과",
+            "동일한 라우터 프로그램과 학습 파일",
             "비공개 Git submodule",
-            "제출한 커밋에서 컨테이너 이미지를 재현 가능하게",
+            "제출한 커밋에서 컨테이너 이미지",
             "제출 커밋과 컨테이너 이미지 다이제스트",
-            "변경 가능한 이미지 태그는 받지 않으며",
+            "변경 가능한 이미지 태그",
+            "`challenge_id`, `split`과 `episode_id`는",
+            "모델 선택, 정책 전환, 학습 자료 조회",
+            "프롬프트 해시를 사용하는 공개 자료 조회",
+            "공개 비용 계수와 토큰 수",
+            "문항별 모델 평가 결과나 실제 비용",
+            "공개되지 않은 평가 자료",
+            "다시 강제하는 입력 한도",
+            "`Apache-2.0`, `MIT`, `BSD-2-Clause`",
+            "목록에 없는 copyleft",
+            "사용자 정의 라이선스",
+            "심사에 필요한 전체 소스코드",
+            "가중치를 공개한 모델",
+            "수상일로부터 5년",
+            "모델 답변을 실시간으로 받아 비교",
+            "네트워크 없이 `linux/arm64`",
         )
-        missing = sorted(phrase for phrase in required_phrases if phrase not in rules)
-        self.assertEqual([], missing)
+        self.assertEqual(
+            [], sorted(_missing_semantic_markers(rules, required_markers))
+        )
 
-        container = (ROOT / "container/README.md").read_text(encoding="utf-8")
-        for phrase in (
-            "입력 JSON의 컨테이너 내부 경로",
+        submission = _normalized_document(ROOT / "docs/SUBMISSION.md")
+        for marker in (
+            "2026년 7월 18일부터 8월 27일 18:00",
+            "https://osscontest.kr/",
+            "최종 제출 시점부터 평가가 끝날 때까지",
+            "`submission-ossp-skt.json`",
+            "validate_technical_submission.py",
+            "수상작",
+            "공식 제출이나 심사 조건이 아닙니다",
+            "복수로 제출",
+            "마지막으로 접수된 제출물",
+            "가중치를 공개한 모델",
+            "수상일로부터 5년",
+            "운영진의 최종 안내",
+        ):
+            self.assertIn(marker, submission)
+
+        technical_schema = json.loads(
+            (ROOT / "schemas/technical-submission.v1.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertFalse(technical_schema["additionalProperties"])
+        self.assertEqual(
+            {
+                "schema_version",
+                "challenge_id",
+                "repository_url",
+                "commit_sha",
+                "image_digest",
+                "primary_license",
+            },
+            set(technical_schema["required"]),
+        )
+        self.assertEqual(
+            "ossp-2026-llm-router-challenge",
+            technical_schema["properties"]["challenge_id"]["const"],
+        )
+        self.assertEqual(
+            [
+                "Apache-2.0",
+                "MIT",
+                "BSD-2-Clause",
+                "BSD-3-Clause",
+                "ISC",
+                "0BSD",
+            ],
+            technical_schema["properties"]["primary_license"]["enum"],
+        )
+        patterns = {
+            name: re.compile(technical_schema["properties"][name]["pattern"])
+            for name in ("repository_url", "commit_sha", "image_digest")
+        }
+        self.assertIsNotNone(
+            patterns["repository_url"].fullmatch(
+                "https://github.com/example/router"
+            )
+        )
+        self.assertIsNotNone(patterns["commit_sha"].fullmatch("0" * 40))
+        self.assertIsNotNone(
+            patterns["image_digest"].fullmatch(
+                "ghcr.io/example/router@sha256:" + "0" * 64
+            )
+        )
+        for name, value in (
+            ("repository_url", "http://github.com/example/router"),
+            ("commit_sha", "0" * 39),
+            ("commit_sha", "0" * 40 + "x"),
+            ("image_digest", "ghcr.io/example/router:latest"),
+            ("image_digest", "sha256:" + "0" * 64),
+        ):
+            with self.subTest(name=name, value=value):
+                self.assertIsNone(patterns[name].fullmatch(value))
+
+        scoring = _normalized_document(ROOT / "docs/SCORING.md")
+        for marker in (
+            "공식 실행 레이턴시가 낮은 순서",
+            "모델 추론이나 답변 비교 시간이 아니라",
+            "반올림하기 전의 정확한 `Decimal` 최종 점수",
+            "기록에 포함하지 않는 준비 실행 한 번 뒤 5회",
+            "Fast·Balanced·Premium 중앙값을 합산",
+            "운영자 장애로 무효가 된 반복은 버리고",
+        ):
+            self.assertIn(marker, scoring)
+
+        container = _normalized_document(ROOT / "container/README.md")
+        for marker in (
+            "라우터 실행 입력 JSON의 컨테이너 내부",
+            "선택 결과 JSON의 경로",
             "제한 시간 초과와 비정상 종료",
             "CPU, RAM, 프로세스·스레드 수",
             "읽기 전용 파일 시스템",
             "운영자 측 기술 장애",
         ):
-            self.assertIn(phrase, container)
+            self.assertIn(marker, container)
 
-        enforcement = (ROOT / "docs/ENFORCEMENT.md").read_text(encoding="utf-8")
-        for phrase in (
+        enforcement = _normalized_document(ROOT / "docs/ENFORCEMENT.md")
+        for marker in (
             "최초 실행을 포함하여 최대 3회",
             "첫 번째 유효한 결과",
             "공식 실행 횟수에 포함하지 않습니다",
             "전체 제출 실격 사유",
             "예산 초과는 참가 자격이나 공정성 위반이 아닙니다",
-            "review_required",
-            "inconclusive_infrastructure",
-            "종료 코드 `5`",
-            "자동 채점과 자동 재시도를 중단",
-            "`cleanup_attempt_id`",
-            "`audit_skipped`",
-            "운영자 소유의 권한 `0700`",
-            "결과 출력 경로와 분리된",
+            "자동 실격하지 않고 운영자가 근거를 검토",
         ):
-            self.assertIn(phrase, enforcement)
+            self.assertIn(marker, enforcement)
 
-        runtime = (ROOT / "docs/RUNTIME.md").read_text(encoding="utf-8")
-        for phrase in (
+        runtime = _normalized_document(ROOT / "docs/RUNTIME.md")
+        for marker in (
             "/challenge/input/inputs.json",
             "/challenge/output/submission.json",
             "SIGTERM",
             "SIGKILL",
-            "tmpfs 기반 Docker",
             "--log-driver none",
+            "공식 평가에 적용하는 최종 자원 한도",
+        ):
+            self.assertIn(marker, runtime)
+
+        operations = _normalized_document(ROOT / "docs/OPERATIONS.md")
+        for marker in (
             "--pull never",
-            "참가 규칙의 최종 자원 한도는 아닙니다",
             "구조화된 실행 기록의 `status`",
             "원본 입력을 이 비공개 작업 경로에",
             "ID·순서 변경 감사를 생략하는 옵션을",
             "--private-work-directory",
+            "운영자가 소유하고 권한이 정확히 `0700`",
+            "결과 출력 경로와 겹치지 않는",
+            "`cleanup_attempt_id`",
+            "review_required",
+            "inconclusive_infrastructure",
+            "종료 코드 `5`",
+            "자동 채점과 자동 재시도를 중단",
+            "`audit_skipped`",
+            "submission_preflight_rejected",
+            "declared_volume_not_allowed",
         ):
-            self.assertIn(phrase, runtime)
+            self.assertIn(marker, operations)
 
-    def test_native_amd64_measurement_policy_is_fail_closed(self) -> None:
+    def test_apple_silicon_measurement_policy_is_fail_closed(self) -> None:
         measurement = (
-            ROOT / "docs/NATIVE_AMD64_MEASUREMENT.md"
+            ROOT / "docs/APPLE_SILICON_MEASUREMENT.md"
         ).read_text(encoding="utf-8")
         for phrase in (
-            "교차 아키텍처 에뮬레이션 결과",
+            "Apple Silicon 장비",
+            "`linux/arm64`",
+            "Colima 0.10.3",
             "cgroup v2",
-            "물리 호스트도 x86-64",
-            "최소 CPU 명령어 집합의 현재 후보는 AVX2",
-            "변경 가능한 이미지 태그",
-            "OCI 매니페스트",
-            "1.25 ×",
-            "별도의 깨끗한 Linux amd64 작업자",
-            "나머지 성능 관련 값과 최소 CPU 조건은",
+            "정확히 4,400문항",
+            "I_ATTEST_APPLE_SILICON_COLIMA",
+            "I_ATTEST_FINAL_RUNTIME_BOUNDARIES_PASSED",
+            "대표적인 프롬프트 특징 기반 구현",
+            "동점 레이턴시",
         ):
             self.assertIn(phrase, measurement)
-
-        workflow = (
-            ROOT
-            / ".github/workflows/native-amd64-reference-benchmark.yml"
-        ).read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotIn("\n  push:", workflow)
-        self.assertIn("runs-on: ubuntu-24.04", workflow)
-        self.assertIn("--measurement-mode native-linux-amd64", workflow)
-        self.assertIn("native_operator_attestation:", workflow)
-        self.assertIn("native_environment_label:", workflow)
-        self.assertGreaterEqual(workflow.count("required: true"), 2)
-        self.assertIn(
-            '--native-operator-attestation "${NATIVE_OPERATOR_ATTESTATION}"',
-            workflow,
-        )
-        self.assertIn(
-            '--native-environment-label "${NATIVE_ENVIRONMENT_LABEL}"',
-            workflow,
-        )
-        self.assertNotIn(
-            "--native-operator-attestation I_ATTEST_NATIVE_LINUX_AMD64",
-            workflow,
-        )
-        self.assertIn("SOURCE_MANIFEST_SHA256=", workflow)
-        for action in re.findall(r"uses:\s+([^\s#]+)", workflow):
-            self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
-
-    def test_native_encoder_workflow_is_manual_and_metadata_only(self) -> None:
-        workflow = (
-            ROOT
-            / ".github/workflows/native-amd64-encoder-candidates.yml"
-        ).read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotIn("\n  push:", workflow)
-        self.assertNotIn("\n  pull_request:", workflow)
-        self.assertIn("runs-on: ubuntu-24.04", workflow)
-        self.assertIn("native_operator_attestation:", workflow)
-        self.assertIn("native_environment_label:", workflow)
-        self.assertGreaterEqual(workflow.count("required: true"), 2)
-        self.assertIn(
-            '--native-operator-attestation "${NATIVE_OPERATOR_ATTESTATION}"',
-            workflow,
-        )
-        self.assertIn(
-            '--native-environment-label "${NATIVE_ENVIRONMENT_LABEL}"',
-            workflow,
-        )
-        self.assertNotIn(
-            "--native-operator-attestation "
-            "I_ATTEST_NATIVE_LINUX_AMD64_AVX2",
-            workflow,
-        )
-        self.assertIn("Remove the synthetic prompt file", workflow)
-        upload_section = workflow.split(
-            "- name: Upload measurement metadata only", 1
-        )[1]
-        self.assertIn("image-map.json", upload_section)
-        self.assertIn("encoder-candidates.json", upload_section)
-        for forbidden in (
-            "public-synthetic-inputs.json",
-            ".onnx",
-            ".safetensors",
-            "model-cache",
-        ):
-            self.assertNotIn(forbidden, upload_section)
-        for action in re.findall(r"uses:\s+([^\s#]+)", workflow):
-            self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
 
     def test_runtime_benchmark_report_is_internally_consistent(self) -> None:
         report = json.loads(
@@ -372,12 +410,25 @@ class RepositoryPolicyTest(unittest.TestCase):
             "reference-router-runtime-benchmark",
             report["report_type"],
         )
-        self.assertEqual("local-screening", report["measurement_mode"])
+        self.assertEqual("apple-silicon-colima", report["measurement_mode"])
         self.assertEqual(
-            "local-screening-completed",
+            "apple-silicon-colima-reference-completed",
             report["measurement_status"],
         )
-        self.assertIsNone(report["native_environment_evidence"])
+        environment_evidence = report["apple_silicon_environment_evidence"]
+        self.assertEqual("Darwin", environment_evidence["host"]["system"])
+        self.assertIn(
+            environment_evidence["host"]["machine"],
+            ("arm64", "aarch64"),
+        )
+        self.assertEqual(
+            "aarch64",
+            environment_evidence["colima"]["architecture"],
+        )
+        self.assertEqual(
+            "2",
+            environment_evidence["docker"]["cgroup_version"],
+        )
         self.assertEqual(4_400, report["input"]["episodes"])
         self.assertEqual(5, report["repetitions"])
         self.assertFalse(
@@ -393,6 +444,10 @@ class RepositoryPolicyTest(unittest.TestCase):
             report["source_tree_manifest"]["sha256"],
             report["resolved_image"]["source_manifest_sha256"],
         )
+        self.assertEqual(
+            {"os": "linux", "architecture": "arm64"},
+            report["resolved_image"]["platform"],
+        )
         specification = importlib.util.spec_from_file_location(
             "_repository_policy_benchmark_runtime",
             ROOT / "tools/benchmark_runtime.py",
@@ -407,10 +462,14 @@ class RepositoryPolicyTest(unittest.TestCase):
         )
         expected_pairs = {
             (strategy, tier)
-            for strategy in ("always-light", "prompt-heuristic")
+            for strategy in (
+                "always-light",
+                "prompt-heuristic",
+                "feature-budget",
+                "hash-regex",
+            )
             for tier in ("fast", "balanced", "premium")
         }
-        all_results = []
         for collection_name in ("results", "container_results"):
             results = report[collection_name]
             self.assertEqual(
@@ -449,11 +508,9 @@ class RepositoryPolicyTest(unittest.TestCase):
                     max(item["output_bytes"] for item in repetitions),
                     summary["output_bytes"],
                 )
-            all_results.extend(results)
-
         repetitions = [
             item
-            for result in all_results
+            for result in report["container_results"]
             for item in result["repetitions"]
         ]
         observed = report["resource_limit_proposal"][
@@ -494,121 +551,34 @@ class RepositoryPolicyTest(unittest.TestCase):
             ROOT / "docs/runtime-benchmark.md"
         ).read_text(encoding="utf-8")
         self.assertIn(
-            "아래 잠정 프로필을 적용한 로컬 선별 측정 조건",
+            "Apple Silicon 호스트·Colima·linux/arm64 대표 측정",
             benchmark_markdown,
         )
+        self.assertIn("공식 플랫폼 참고 측정 조건", benchmark_markdown)
         self.assertNotIn(
             "아래의 새 잠정 프로필로 다시 측정한 수치가 아닙니다",
             benchmark_markdown,
         )
         proposal = report["resource_limit_proposal"]
-        self.assertEqual("2026-07-26", proposal["proposal_updated_at"])
-        self.assertTrue(proposal["proposal_evidence"]["validated"])
-        self.assertEqual(
-            "docs/encoder-resource-study.json",
-            proposal["proposal_evidence"]["report"],
-        )
-
-    def test_encoder_study_is_measurement_only_and_matches_candidate_profile(
-        self,
-    ) -> None:
-        study = json.loads(
-            (ROOT / "docs/encoder-resource-study.json").read_text(encoding="utf-8")
-        )
-        benchmark = json.loads(
-            (ROOT / "docs/runtime-benchmark.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(
-            "offline-resource-screening-no-model-artifacts",
-            study["report_type"],
-        )
-        profile = study["candidate_profile"]
-        proposal = benchmark["resource_limit_proposal"]
-        for key in (
-            "status",
-            "scope",
-            "cpu_cores",
-            "wall_time_seconds",
-            "memory_bytes",
-            "memory_swap_total_bytes",
-            "processes_and_threads_total",
-            "temporary_storage_bytes",
-            "output_bytes",
-            "output_inodes",
-            "retained_log_bytes_per_stream",
-            "emitted_log_bytes_per_stream",
-            "oci_compressed_image_limit_bytes",
-            "rootfs_apparent_limit_bytes",
-        ):
-            self.assertEqual(profile[key], proposal[key])
-
-        expected_candidates = {
-            "tfidf",
-            "static-multilingual",
-            "multilingual-minilm",
-            "multilingual-e5-small",
-            "granite-97m-r2",
-            "potion-multilingual-128m",
-        }
-        self.assertEqual(
-            expected_candidates,
-            {candidate["key"] for candidate in study["candidates"]},
-        )
-        self.assertFalse(study["artifact_redistribution_approved"])
-        self.assertFalse(study["official_baseline"])
-        self.assertFalse(study["submission_allowlist"])
-        self.assertEqual(
-            [
-                "tfidf",
-                "static-multilingual",
-                "multilingual-e5-small",
-                "granite-97m-r2",
-            ],
-            study["follow_up_native_linux_amd64_shortlist"],
-        )
-        for candidate in study["candidates"]:
-            self.assertTrue(candidate["deterministic_output"])
-            self.assertIn(candidate["repetitions"], (3, 5))
-            wall = candidate["wall_seconds"]
-            self.assertLessEqual(wall["min"], wall["median"])
-            self.assertLessEqual(wall["median"], wall["max"])
-            self.assertEqual(candidate["repetitions"], len(wall["values"]))
-            self.assertRegex(candidate["embedding_sha256"], r"^[0-9a-f]{64}$")
-            if "upstream_url" in candidate:
-                self.assertIn(candidate["revision"], candidate["upstream_url"])
-                self.assertRegex(candidate["revision"], r"^[0-9a-f]{40}$")
-                self.assertRegex(candidate["artifact"]["sha256"], r"^[0-9a-f]{64}$")
-                self.assertRegex(candidate["tokenizer"]["sha256"], r"^[0-9a-f]{64}$")
-                self.assertNotIn("path", candidate["artifact"])
-                self.assertIn("upstream_repo_path", candidate["artifact"])
-
-        length_profile = study["length_sweep_profile"]
-        self.assertFalse(length_profile["candidate_wall_time_limit_enforced"])
-        self.assertFalse(length_profile["oom_kill_evidence_collected"])
+        self.assertEqual("final-frozen", proposal["status"])
+        self.assertEqual("final", proposal["platform_proposal"]["status"])
         self.assertTrue(
-            any(
-                result.get("wall_seconds", 0)
-                > profile["wall_time_seconds"]
-                for result in study["length_sweep"]
-            )
+            proposal["validation"]["apple_silicon_colima_completed"]
         )
-        for result in study["length_sweep"]:
-            if result.get("return_code") == 137:
-                self.assertEqual(
-                    "exit-137-cause-unconfirmed",
-                    result["failure"],
-                )
-
-        markdown = (ROOT / "docs/encoder-resource-study.md").read_text(
-            encoding="utf-8"
+        self.assertTrue(
+            proposal["validation"][
+                "representative_router_validation_completed"
+            ]
         )
-        for phrase in (
-            "가중치, 토크나이저, 변환 산출물, 다운로드 캐시",
-            "참가자 제출 허용",
-            "재배포 적합성을 승인했다는 의미가",
-            "실제(native) Linux amd64 측정은",
-        ):
-            self.assertIn(phrase, markdown)
+        self.assertTrue(
+            proposal["validation"][
+                "final_runtime_boundary_validation_completed"
+            ]
+        )
+        boundary = report["measurement_methodology"][
+            "final_runtime_boundary_validation"
+        ]
+        self.assertEqual("Ran 83 tests; OK", boundary["observed_result"])
 
     def test_relative_markdown_links_resolve(self) -> None:
         pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
@@ -626,18 +596,11 @@ class RepositoryPolicyTest(unittest.TestCase):
                     )
         self.assertEqual([], sorted(broken))
 
-    def test_codeowners_does_not_guess_an_account(self) -> None:
-        lines = (ROOT / ".github/CODEOWNERS").read_text(encoding="utf-8").splitlines()
-        ownership_rules = [
-            line for line in lines if line.strip() and not line.lstrip().startswith("#")
-        ]
-        self.assertEqual([], ownership_rules)
-
     def test_sensitive_and_materialized_paths_are_ignored(self) -> None:
         text = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         for pattern in (
-            "PUBLIC_REPO_HANDOFF.md",
             "/.local-data/",
+            "/operator-state/",
             "/data/cache/",
             "/data/materialized/",
             "*.key",
@@ -646,28 +609,56 @@ class RepositoryPolicyTest(unittest.TestCase):
             self.assertIn(pattern, text)
         self.assertNotIn("*.json", text)
 
-        dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
-        for pattern in (
-            ".git",
-            ".local-data",
-            "PUBLIC_REPO_HANDOFF.md",
-            "data",
-            "docs",
-            "tests",
-        ):
-            self.assertIn(pattern, dockerignore)
+        dockerignore = (ROOT / ".dockerignore").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        expected_dockerignore = [
+            "# SPDX-" + "FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.",
+            "# SPDX-" + "License-Identifier: Apache-2.0",
+            "",
+            "**",
+            "!src/",
+            "src/**",
+            "!src/ossp_router/",
+            "src/ossp_router/**",
+            "!src/ossp_router/__init__.py",
+            "!src/ossp_router/cli.py",
+            "!src/ossp_router/heuristic.py",
+            "!src/ossp_router/image_evidence.py",
+            "!src/ossp_router/operator_helper.py",
+            "!src/ossp_router/orchestrator.py",
+            "!src/ossp_router/protocol.py",
+            "!src/ossp_router/runtime.py",
+            "!src/ossp_router/scoring.py",
+            "!src/ossp_router/resources/",
+            "src/ossp_router/resources/**",
+            "!src/ossp_router/resources/__init__.py",
+            "!src/ossp_router/resources/routing-policy.v1.json",
+            "!baselines/",
+            "baselines/**",
+            "!baselines/feature_budget.py",
+            "!baselines/hash_regex.py",
+            "!baselines/hash-regex-public.v1.json",
+            "!container/",
+            "container/**",
+            "!container/Dockerfile",
+            "!container/measurement.Dockerfile",
+            "!container/entrypoint.py",
+        ]
+        self.assertEqual(expected_dockerignore, dockerignore)
 
     def test_public_tree_has_no_internal_paths_secrets_or_model_artifacts(
         self,
     ) -> None:
         excluded_roots = {".git", ".ruff_cache", ".venv", "build", "dist"}
-        excluded_files = {"PUBLIC_" + "REPO_HANDOFF.md"}
         text_files = []
         for path in ROOT.rglob("*"):
             if not path.is_file():
                 continue
             relative = path.relative_to(ROOT)
-            if relative.parts[0] in excluded_roots or relative.name in excluded_files:
+            if relative.parts[0] in excluded_roots:
+                continue
+            if "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
                 continue
             if any(part.endswith(".egg-info") for part in relative.parts):
                 continue
@@ -758,5 +749,3 @@ class RepositoryPolicyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-    "tests/test_benchmark_runtime.py",
-    "tests/test_encoder_candidate_benchmark.py",

@@ -19,6 +19,76 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class CliTest(unittest.TestCase):
+    def test_validate_technical_submission_accepts_exact_public_fields(self) -> None:
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(ROOT / "src")
+        with tempfile.TemporaryDirectory() as temporary:
+            submission = pathlib.Path(temporary) / "submission-ossp-skt.json"
+            submission.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "challenge_id": "ossp-2026-llm-router-challenge",
+                        "repository_url": "https://github.com/example/router",
+                        "commit_sha": "0" * 40,
+                        "image_digest": (
+                            "ghcr.io/example/router@sha256:" + "1" * 64
+                        ),
+                        "primary_license": "Apache-2.0",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools/validate_technical_submission.py"),
+                    "--file",
+                    str(submission),
+                ],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("기술 제출 정보가 유효합니다", result.stdout)
+
+    def test_validate_technical_submission_rejects_extra_field(self) -> None:
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(ROOT / "src")
+        with tempfile.TemporaryDirectory() as temporary:
+            submission = pathlib.Path(temporary) / "submission-ossp-skt.json"
+            submission.write_text(
+                """{
+  "schema_version": 1,
+  "challenge_id": "ossp-2026-llm-router-challenge",
+  "repository_url": "https://github.com/example/router",
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "image_digest": "ghcr.io/example/router@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "primary_license": "Apache-2.0",
+  "note": "not allowed"
+}
+""",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools/validate_technical_submission.py"),
+                    "--file",
+                    str(submission),
+                ],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(2, result.returncode)
+            self.assertIn("허용되지 않은 필드", result.stderr)
+
     def test_baseline_and_self_check_are_reproducible_across_processes(self) -> None:
         environment = dict(os.environ)
         environment["PYTHONPATH"] = str(ROOT / "src")
@@ -84,7 +154,6 @@ class CliTest(unittest.TestCase):
                     "__pycache__",
                     "build",
                     "dist",
-                    "PUBLIC_REPO_HANDOFF.md",
                 ),
             )
             wheelhouse = target / "wheelhouse"

@@ -11,7 +11,10 @@ SPDX-License-Identifier: Apache-2.0
 `ossp_router.protocol`과
 `ossp_router.scoring`에서 확인합니다.
 
-- [`input.v1.schema.json`](input.v1.schema.json): prompt-only 라우터 입력
-- [`outcome.v1.schema.json`](outcome.v1.schema.json): 모델별 내용 비포함 결과
-- [`submission.v1.schema.json`](submission.v1.schema.json): tier별 라우팅 결정
+- [`input.v1.schema.json`](input.v1.schema.json): prompt-only 라우터 실행 입력
+- [`outcome.v1.schema.json`](outcome.v1.schema.json): 모델별 공개 평가 결과
+- [`submission.v1.schema.json`](submission.v1.schema.json): 등급별 모델 선택 결과
+- [`technical-submission.v1.schema.json`](technical-submission.v1.schema.json):
+  공식 접수용 `submission-ossp-skt.json`. 저장소의
+  `tools/validate_technical_submission.py`로 검사할 수 있습니다.
 - [`policy.v1.schema.json`](policy.v1.schema.json): 비용과 tier 정책

@@ -6,7 +6,7 @@
 .env.*
 !.env.example
 /.local-data/
-PUBLIC_REPO_HANDOFF.md
+/operator-state/
 *.egg-info/
 *.key
 *.pem

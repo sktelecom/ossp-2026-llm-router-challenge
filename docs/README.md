@@ -5,19 +5,34 @@ SPDX-License-Identifier: Apache-2.0
 
 # 문서
 
-- [CHALLENGE_RULES.md](CHALLENGE_RULES.md): 입력·출력 형식과 참가 규칙
+## 참가자 필수
+
+- [CHALLENGE_RULES.md](CHALLENGE_RULES.md): 라우터 실행 입력·선택 결과와 참가 규칙
+- [SUBMISSION.md](SUBMISSION.md): 제출 파일, 이미지와 로컬 점검 방법
+- [RUNTIME.md](RUNTIME.md): 컨테이너 명령, 경로, 격리와 선택 결과 검증
+- [DATA_CARD.md](DATA_CARD.md): 공개 자료와 평가 자료의 공개 범위
+
+## 필요할 때 참고
+
 - [SCORING.md](SCORING.md): 비용, 예산 한도, 등급별 점수 계산
-- [DATA_CARD.md](DATA_CARD.md): 평가 자료 구성과 라이선스 원칙
-- [SUBMISSION.md](SUBMISSION.md): 제출 파일 형식과 로컬 점검 방법
-- [RUNTIME.md](RUNTIME.md): 컨테이너 명령, 경로, 격리와 출력 검증
 - [ENFORCEMENT.md](ENFORCEMENT.md): 재실행, 실행 실패와 전체 실격의 구분
+- [DATA_LICENSES.md](../DATA_LICENSES.md): 자료별 라이선스와 귀속
+
+## 공개 운영 절차
+
+아래 문서는 운영자와 검토자를 위한 공개 절차입니다. 비공개 최종 평가
+스냅샷과 운영 환경의 실제 경로는 저장소 밖에 보관합니다.
+
+- [OPERATIONS.md](OPERATIONS.md): 평가 실행, 이미지 증거, 기록과 안전한 복구
+- [TIEBREAK_LATENCY.md](TIEBREAK_LATENCY.md): 동점 제출의 공식 레이턴시
+  측정·순위 기록 절차
+
+## 공개 재현성·검토 자료
+
 - [runtime-benchmark.md](runtime-benchmark.md): 4,400문항 로컬 자원 측정
-- [encoder-resource-study.md](encoder-resource-study.md): 소형 다국어
-  인코더의 오프라인 자원 탐색
-- [NATIVE_AMD64_MEASUREMENT.md](NATIVE_AMD64_MEASUREMENT.md): 실제 Linux
-  amd64 측정과 자원 한도 확정 절차
-- [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md): 아직 확정되지 않은 기술 항목
+- [APPLE_SILICON_MEASUREMENT.md](APPLE_SILICON_MEASUREMENT.md): 공식
+  Apple Silicon·Colima 측정과 자원 한도 동결 절차
 - [REVIEW_GUIDE.md](REVIEW_GUIDE.md): 관점별 검토 범위와 한국어 표현 확인 사항
 
-날짜, 제출 횟수, 실행 자원 한도처럼 아직 측정하거나 결정하지 않은 값은
-확정된 규칙처럼 쓰지 않습니다.
+참가자에게 적용되는 최종 자원 한도는 측정 문서가 아니라
+[`RUNTIME.md`](RUNTIME.md)를 기준으로 합니다.

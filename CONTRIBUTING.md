@@ -5,82 +5,61 @@ SPDX-License-Identifier: Apache-2.0
 
 # Contributing
 
-## Pre-release status
+## Contribution status
 
-External contributions are not open yet. Maintainers and private security and
-conduct reporting paths must be designated before participation opens. Invited
-reviewers may use this document to prepare compliant changes.
+This repository does not accept external contributions. Unsolicited patches
+and pull requests will not be reviewed or merged.
 
-## Developer Certificate of Origin
+## Internal changes and DCO
 
-This project uses the
+Changes by SK Telecom employees must be made within the approvals applicable
+to this project and follow the
+[SK Telecom Open Source Contribution Rule](https://sktelecom.github.io/guide/contribute/rule/)
+and
+[contribution process](https://sktelecom.github.io/guide/contribute/process/).
+Use an SK Telecom company email address for commit authorship and sign-off.
+
+Every commit must certify the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/)
-(DCO), not a Contributor License Agreement. Every commit in a contribution
-must contain a sign-off made by the person submitting it:
+with the contributor's own sign-off:
 
 ```text
-Signed-off-by: Your Name <your.email@example.com>
+Signed-off-by: Your Name <your.company.email@example.com>
 ```
 
-Add the sign-off with:
+Use:
 
 ```console
 git commit --signoff
 ```
 
-The sign-off certifies that you created the contribution or otherwise have the
-right to submit it under the licenses recorded in the repository, and that you
-understand the contribution and sign-off record may be retained and
-redistributed. Do not sign off for another person.
+Do not sign off for another person. This project uses DCO, not a Contributor
+License Agreement. Changes accepted into the repository are licensed under
+Apache-2.0 unless a file states otherwise.
 
-The DCO is a certification of origin and submission rights. It is not a
-copyright assignment, a separate patent or copyright license, or a substitute
-for an employer's required approval. Unless a file states otherwise, an
-intentional contribution submitted for inclusion is handled under the
-project's Apache-2.0 license.
+## Clean-room and data boundary
 
-SK Telecom employees must follow the company's contribution approval process
-and use their company email address. External contributors may use an address
-they control.
+Only independently authored material, or third-party material with verified
+compatible redistribution rights, may be added. Do not add:
 
-## What may be contributed
-
-Contributions must be independently authored or supported by verified,
-compatible redistribution rights. Do not submit:
-
-- code or Git history copied from an internal evaluation framework;
-- private outcomes, hidden split mappings, evaluator order, or private result
-  files;
-- prompts or other dataset content whose distribution mode is
-  `source-fetch-only`;
-- model answers, generated text, reasoning traces, gold answers, or serving
-  logs;
-- credentials, private keys, internal hostnames, storage paths, or non-public
-  URLs; or
-- third-party code, data, or documentation without its source, license
+- code, Git history, documents, paths, or other artifacts copied from an
+  internal repository or evaluation system;
+- private evaluation composition, split mappings, outcomes, model outputs,
+  gold answers, reasoning traces, failed generations, serving logs, or
+  operational errors;
+- credentials, internal hostnames, storage paths, or non-public URLs;
+- dataset content that is not approved for redistribution, including
+  `source-fetch-only` material; or
+- third-party code, data, or documentation without its exact source, license
   evidence, attribution, and required notices.
 
-For dataset-related changes, follow [`DATA_LICENSES.md`](DATA_LICENSES.md) and
-the source-record requirements in [`data/sources/README.md`](data/sources/README.md).
-The root Apache-2.0 license must never be presented as relicensing a dataset.
+Dataset changes must follow [`DATA_LICENSES.md`](DATA_LICENSES.md) and
+[`data/sources/README.md`](data/sources/README.md). The repository's
+Apache-2.0 license does not relicense datasets.
 
-## Change workflow
+## Verification
 
-Before submitting a change:
-
-1. Keep the change within the scope documented in
-   [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
-2. Add the SK Telecom SPDX header to original source and configuration files
-   wherever the format supports comments.
-3. Preserve third-party copyright, license, and notice text without replacing
-   it with the project header.
-4. Run the checks in [`DEVELOPING.md`](DEVELOPING.md).
-5. Confirm that each commit has your DCO sign-off.
-6. Explain any new dependency or third-party material, including its exact
-   source and license.
-
-Pull requests should be small enough to review, describe observable behavior,
-and include tests proportional to the change. Security vulnerabilities and
-conduct reports must not be filed as public issues; follow the private paths in
-[`SECURITY.md`](SECURITY.md) and
-[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+Keep changes within the public scope described in
+[`docs/DATA_CARD.md`](docs/DATA_CARD.md), use the repository's SPDX conventions,
+preserve third-party notices, and run the checks in
+[`DEVELOPING.md`](DEVELOPING.md) before committing.
