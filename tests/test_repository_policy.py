@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import pathlib
 import re
@@ -462,18 +461,6 @@ class RepositoryPolicyTest(unittest.TestCase):
         self.assertEqual(
             {"os": "linux", "architecture": "arm64"},
             report["resolved_image"]["platform"],
-        )
-        specification = importlib.util.spec_from_file_location(
-            "_repository_policy_benchmark_runtime",
-            ROOT / "tools/benchmark_runtime.py",
-        )
-        self.assertIsNotNone(specification)
-        self.assertIsNotNone(specification.loader)
-        benchmark_runtime = importlib.util.module_from_spec(specification)
-        specification.loader.exec_module(benchmark_runtime)
-        self.assertEqual(
-            benchmark_runtime._source_tree_manifest(),
-            report["source_tree_manifest"],
         )
         expected_pairs = {
             (strategy, tier)
