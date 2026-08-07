@@ -73,7 +73,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "container/Dockerfile"
 BASE_REPOSITORY_DIGEST = (
     "python@sha256:"
-    "b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba"
+    "f73754c398b259dfbbe482361dca8b464dea57da74efe5214966ca2ee767ee12"
 )
 TEST_DAEMON_ID = "phase-c-test-daemon"
 
@@ -1076,7 +1076,7 @@ class RuntimeValidationTest(unittest.TestCase):
     def test_dockerfile_pins_multi_platform_base_and_nonroot_user(self) -> None:
         text = DOCKERFILE.read_text(encoding="utf-8")
         match = re.search(
-            r"^FROM python:3\.11\.15-slim-bookworm@sha256:([0-9a-f]{64})$",
+            r"^FROM python:3\.11\.15-alpine3\.23@sha256:([0-9a-f]{64})$",
             text,
             re.MULTILINE,
         )

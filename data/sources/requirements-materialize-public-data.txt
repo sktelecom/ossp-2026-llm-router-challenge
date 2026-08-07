@@ -1,4 +1,4 @@
 # SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 # SPDX-License-Identifier: Apache-2.0
 
-pyarrow==17.0.0
+pyarrow==23.0.1

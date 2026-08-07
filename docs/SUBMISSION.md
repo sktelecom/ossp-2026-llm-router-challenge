@@ -79,6 +79,7 @@ PYTHONPATH=src python3 -m ossp_router.cli self-check \
 
 ```console
 docker buildx build --platform linux/arm64 --push \
+  --file container/Dockerfile \
   --tag registry.example.com/team/router:submission .
 ```
 

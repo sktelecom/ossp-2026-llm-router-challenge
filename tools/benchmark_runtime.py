@@ -69,7 +69,7 @@ BENCHMARK_CLIENT_TIMEOUT_SECONDS = (
     + 10
 )
 BASE_IMAGE_INDEX_DIGEST = (
-    "sha256:b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba"
+    "sha256:f73754c398b259dfbbe482361dca8b464dea57da74efe5214966ca2ee767ee12"
 )
 SOURCE_MANIFEST_LABEL = "io.sktelecom.ossp.source-manifest-sha256"
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
@@ -1781,7 +1781,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
             *container_status,
             *container_measurements,
             "",
-            "고정한 기반 이미지는 `python:3.11.15-slim-bookworm`이며 다중 플랫폼",
+            "고정한 기반 이미지는 `python:3.11.15-alpine3.23`이며 다중 플랫폼",
             f"인덱스 다이제스트는 `{report['container']['base_image_index_digest']}`입니다.",
             "세부 반복값과 해시는 [runtime-benchmark.json](runtime-benchmark.json)에",
             "기록했습니다.",

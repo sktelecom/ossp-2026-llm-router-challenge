@@ -57,8 +57,8 @@ CONTAINER_OUTPUT_PATH = f"{CONTAINER_OUTPUT_DIRECTORY}/submission.json"
 CONTAINER_TEMPORARY_DIRECTORY = "/tmp"
 CONTAINER_USER = "65532:65532"
 OPERATOR_HELPER_IMAGE = (
-    "python:3.11.15-slim-bookworm@sha256:"
-    "b18992999dbe963a45a8a4da40ac2b1975be1a776d939d098c647482bcad5cba"
+    "python:3.14.6-alpine3.23@sha256:"
+    "b165067c5afc37fa5608a3c05609cc3d51aafd808a30fbfd822ee594fef55ad4"
 )
 OPERATOR_HELPER_PATH = Path(__file__).with_name("operator_helper.py")
 OPERATOR_RESULT_DIRECTORY = "/operator/result"

@@ -103,6 +103,17 @@ DATA_CONFIGURATIONS = {
     "TruthfulQA binary",
 }
 
+LOCAL_GENERATED_PREFIXES = (
+    (".git",),
+    (".ruff_cache",),
+    (".venv",),
+    (".venv-data",),
+    ("build",),
+    ("dist",),
+    ("data", "cache"),
+    ("data", "materialized"),
+)
+
 
 def _normalized_document(path: pathlib.Path) -> str:
     """Return prose with Markdown line wrapping removed for policy checks."""
@@ -116,6 +127,13 @@ def _missing_semantic_markers(text: str, markers: tuple[str, ...]) -> list[str]:
         for marker in markers
         if re.sub(r"\s+", " ", marker).strip() not in text
     ]
+
+
+def _is_local_generated(relative: pathlib.Path) -> bool:
+    return any(
+        relative.parts[: len(prefix)] == prefix
+        for prefix in LOCAL_GENERATED_PREFIXES
+    )
 
 
 class RepositoryPolicyTest(unittest.TestCase):
@@ -142,13 +160,7 @@ class RepositoryPolicyTest(unittest.TestCase):
             if not path.is_file():
                 continue
             relative = path.relative_to(ROOT)
-            if relative.parts[0] in {
-                ".git",
-                ".ruff_cache",
-                ".venv",
-                "build",
-                "dist",
-            }:
+            if _is_local_generated(relative):
                 continue
             if any(part.endswith(".egg-info") for part in relative.parts):
                 continue
@@ -245,6 +257,7 @@ class RepositoryPolicyTest(unittest.TestCase):
             "`Apache-2.0`, `MIT`, `BSD-2-Clause`",
             "목록에 없는 copyleft",
             "사용자 정의 라이선스",
+            "기반 운영체제와 언어 런타임의 표준 구성요소",
             "심사에 필요한 전체 소스코드",
             "가중치를 공개한 모델",
             "수상일로부터 5년",
@@ -586,6 +599,8 @@ class RepositoryPolicyTest(unittest.TestCase):
         pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
         broken = []
         for document in ROOT.rglob("*.md"):
+            if _is_local_generated(document.relative_to(ROOT)):
+                continue
             text = document.read_text(encoding="utf-8")
             for target in pattern.findall(text):
                 if target.startswith(("http://", "https://", "mailto:", "#")):
@@ -602,6 +617,7 @@ class RepositoryPolicyTest(unittest.TestCase):
         text = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         for pattern in (
             "/.local-data/",
+            "/.venv-data/",
             "/operator-state/",
             "/data/cache/",
             "/data/materialized/",
@@ -652,13 +668,12 @@ class RepositoryPolicyTest(unittest.TestCase):
     def test_public_tree_has_no_internal_paths_secrets_or_model_artifacts(
         self,
     ) -> None:
-        excluded_roots = {".git", ".ruff_cache", ".venv", "build", "dist"}
         text_files = []
         for path in ROOT.rglob("*"):
             if not path.is_file():
                 continue
             relative = path.relative_to(ROOT)
-            if relative.parts[0] in excluded_roots:
+            if _is_local_generated(relative):
                 continue
             if "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
                 continue
@@ -727,20 +742,50 @@ class RepositoryPolicyTest(unittest.TestCase):
         dockerfile = (ROOT / "container/Dockerfile").read_text(encoding="utf-8")
         self.assertRegex(
             dockerfile,
-            r"FROM python:3\.11\.15-slim-bookworm@sha256:[0-9a-f]{64}",
+            r"FROM python:3\.11\.15-alpine3\.23@sha256:[0-9a-f]{64}",
         )
         self.assertIn(
             'io.sktelecom.ossp.source-manifest-sha256="${SOURCE_MANIFEST_SHA256}"',
             dockerfile,
         )
 
+    def test_reference_images_remove_unused_packaging_tools(self) -> None:
+        for relative_path in (
+            "container/Dockerfile",
+            "container/measurement.Dockerfile",
+        ):
+            dockerfile = (ROOT / relative_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "RUN python3 -m pip uninstall --yes pip setuptools wheel",
+                dockerfile,
+            )
+
+    def test_operator_helper_image_is_immutable_and_separate(self) -> None:
+        runtime = (ROOT / "src/ossp_router/runtime.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            '"python:3.14.6-alpine3.23@sha256:"',
+            runtime,
+        )
+        self.assertIn(
+            '"b165067c5afc37fa5608a3c05609cc3d51aafd808a30fbfd822ee594fef55ad4"',
+            runtime,
+        )
+
+    def test_code_distribution_includes_only_project_license(self) -> None:
+        setup = (ROOT / "setup.cfg").read_text(encoding="utf-8")
+        manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
+        for text in (setup, manifest):
+            self.assertIn("LICENSES/Apache-2.0.txt", text)
+            self.assertNotIn("LICENSES/*.txt", text)
+
     def test_repository_contains_no_symbolic_links(self) -> None:
-        excluded_roots = {".git", ".ruff_cache", ".venv", "build", "dist"}
         links = sorted(
             path.relative_to(ROOT).as_posix()
             for path in ROOT.rglob("*")
             if path.is_symlink()
-            and path.relative_to(ROOT).parts[0] not in excluded_roots
+            and not _is_local_generated(path.relative_to(ROOT))
             and not any(
                 part.endswith(".egg-info")
                 for part in path.relative_to(ROOT).parts

@@ -33,7 +33,9 @@ python3 tools/fetch_public_sources.py \
 ```
 
 일반 참가자는 fetch와 전체 입력 결합을 함께 수행하는 다음 명령만 실행하면
-됩니다. `pyarrow`는 고정 AIME 2024 Parquet 파일을 읽는 데만 사용합니다.
+됩니다. 이 자료 생성 절차에는 Python 3.10 이상이 필요합니다. `pyarrow`는
+고정 AIME 2024 Parquet 파일을 읽는 데만 사용합니다. 라우터 패키지와 제출
+컨테이너의 Python 요구사항은 이 자료 생성용 요구사항과 별개입니다.
 
 ```console
 python3 -m venv .venv-data

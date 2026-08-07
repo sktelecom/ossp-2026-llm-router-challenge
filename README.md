@@ -47,6 +47,7 @@ SPDX-License-Identifier: Apache-2.0
 재배포 가능한 프롬프트와 모델 답변 본문을 제외한 평가 결과는 `data/train/`과
 `data/dev/`에 있습니다. 재배포가 불가한 AIME 원문은 타 repository로부터
 Train/Dev에 필요한 고정 파일만 공개 출처에서 받아 결합합니다.
+자료 생성에는 Python 3.10 이상이 필요합니다.
 
 ```console
 python3 -m venv .venv-data
@@ -161,7 +162,8 @@ python3 tools/validate_technical_submission.py
 있습니다. 로컬 태그는 검사 시작 시 변경 불가능한 이미지 ID로 고정됩니다.
 
 ```console
-docker build --pull --platform linux/arm64 --tag my-router:check .
+docker build --pull --platform linux/arm64 \
+  --file container/Dockerfile --tag my-router:check .
 
 PYTHONPATH=src python3 tools/check_runtime.py \
   --image my-router:check \

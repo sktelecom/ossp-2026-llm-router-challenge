@@ -2,5 +2,5 @@
 # SPDX-License-Identifier: Apache-2.0
 
 include NOTICE
-recursive-include LICENSES *.txt
+include LICENSES/Apache-2.0.txt
 recursive-include src/ossp_router/resources *.json
