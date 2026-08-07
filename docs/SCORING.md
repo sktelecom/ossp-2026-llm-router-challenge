@@ -55,6 +55,9 @@ budget_limit = light_baseline_cost * budget_multiplier
 비용이 한도와 정확히 같으면 통과합니다. 한도를 조금이라도 초과하면 해당
 등급의 점수는 0입니다. self-check는 등급 한도의 95% 이상을 사용하면
 `near_budget`을 표시합니다.
+공개 Train/Dev에서 예산을 통과한 라우터도 채점용 평가셋에서의 통과를
+보장하지 않습니다. 한도 근접 baseline의 사전 검증 사례는
+[`baselines/README.md`](../baselines/README.md#공개-dev-비교)를 참고하십시오.
 
 ## 품질 점수
 
