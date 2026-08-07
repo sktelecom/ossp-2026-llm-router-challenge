@@ -70,25 +70,29 @@ REQUIRED_FILES = {
     "src/ossp_router/operator_helper.py",
     "src/ossp_router/orchestrator.py",
     "src/ossp_router/protocol.py",
+    "src/ossp_router/public_runtime.py",
     "src/ossp_router/resources/routing-policy.v1.json",
     "src/ossp_router/runtime.py",
     "src/ossp_router/scoring.py",
     "src/ossp_router/tiebreak_latency.py",
     "tests/test_operator_helper.py",
     "tests/test_orchestrator.py",
+    "tests/test_check_runtime.py",
     "tests/test_feature_budget_baseline.py",
     "tests/test_hash_regex_baseline.py",
     "tests/test_prompt_heuristic.py",
+    "tests/test_public_runtime.py",
     "tests/test_retry_policy.py",
     "tests/test_runtime.py",
     "tests/test_tiebreak_latency.py",
     "tools/benchmark_runtime.py",
+    "tools/check_runtime.py",
     "tools/validate_technical_submission.py",
 }
 
 DATA_CONFIGURATIONS = {
     "AIME public development material",
-    "BABILong 16K",
+    "BABILong 4K/16K",
     "Belebele Korean",
     "CRUXEval input prediction",
     "CRUXEval output prediction",
@@ -126,6 +130,12 @@ class RepositoryPolicyTest(unittest.TestCase):
             with self.subTest(path=relative_path):
                 digest = hashlib.sha256((ROOT / relative_path).read_bytes()).hexdigest()
                 self.assertEqual(expected_hash, digest)
+
+    def test_notice_describes_released_public_data(self) -> None:
+        notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+        self.assertIn("public Train/Dev prompt adaptations", notice)
+        self.assertIn("THIRD_PARTY_NOTICES.md", notice)
+        self.assertNotIn("only independently authored toy inputs", notice)
 
     def test_commentable_files_have_spdx_tags(self) -> None:
         candidates = []
@@ -253,13 +263,18 @@ class RepositoryPolicyTest(unittest.TestCase):
             "최종 제출 시점부터 평가가 끝날 때까지",
             "`submission-ossp-skt.json`",
             "validate_technical_submission.py",
+            "저장소의 루트에 반드시 커밋",
+            "`프로젝트 등록 URL`",
+            "정확한 커밋 스냅샷 URL",
+            "대회 사이트에 별도로 업로드하지",
+            "원본 파일 1개",
+            "PDF 1개",
             "수상작",
             "공식 제출이나 심사 조건이 아닙니다",
             "복수로 제출",
-            "마지막으로 접수된 제출물",
+            "마지막으로 접수된 파일",
             "가중치를 공개한 모델",
             "수상일로부터 5년",
-            "운영진의 최종 안내",
         ):
             self.assertIn(marker, submission)
 
@@ -393,7 +408,7 @@ class RepositoryPolicyTest(unittest.TestCase):
             "`linux/arm64`",
             "Colima 0.10.3",
             "cgroup v2",
-            "정확히 4,400문항",
+            "공개 Train/Dev 전체",
             "I_ATTEST_APPLE_SILICON_COLIMA",
             "I_ATTEST_FINAL_RUNTIME_BOUNDARIES_PASSED",
             "대표적인 프롬프트 특징 기반 구현",
@@ -429,7 +444,7 @@ class RepositoryPolicyTest(unittest.TestCase):
             "2",
             environment_evidence["docker"]["cgroup_version"],
         )
-        self.assertEqual(4_400, report["input"]["episodes"])
+        self.assertEqual(2_640, report["input"]["episodes"])
         self.assertEqual(5, report["repetitions"])
         self.assertFalse(
             report["measurement_methodology"][

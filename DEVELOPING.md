@@ -33,9 +33,9 @@ PYTHONPATH=src python3 -m ossp_router.cli self-check \
   --report build/toy-report.json
 ```
 
-4,400문항 공개 합성 입력의 로컬 선별 측정은 다음 명령으로 실행할 수
-있습니다. 구현·등급 조합마다 5회 미만은 허용하지 않습니다. 동결된 공식
-보고서를 덮어쓰지 않도록 결과는 `build/`에 기록합니다.
+materialization을 마친 공개 Train/Dev 전체의 로컬 선별 측정은 다음 명령으로
+실행할 수 있습니다. 구현·등급 조합마다 5회 미만은 허용하지 않습니다. 동결된
+공식 보고서를 덮어쓰지 않도록 결과는 `build/`에 기록합니다.
 
 ```console
 PYTHONPATH=src python3 tools/benchmark_runtime.py \

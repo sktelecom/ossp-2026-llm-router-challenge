@@ -94,7 +94,7 @@ class FeatureBudgetBaselineTest(unittest.TestCase):
             [plan.submission for plan in plans],
             self.policy,
         )
-        self.assertEqual("0.6", report["final_score"])
+        self.assertEqual("0.58", report["final_score"])
         self.assertTrue(
             all(item["budget_passed"] for item in report["tiers"].values())
         )
@@ -102,7 +102,7 @@ class FeatureBudgetBaselineTest(unittest.TestCase):
             {
                 "fast": ["ax31-light", "ax31-light", "ax31-light"],
                 "balanced": ["ax31", "ax31-light", "ax31-light"],
-                "premium": ["axk1-think", "ax31", "ax31"],
+                "premium": ["ax31", "ax31", "ax31"],
             },
             {
                 plan.submission.tier: [

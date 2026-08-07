@@ -42,6 +42,7 @@
     "image_digest",
     "primary_license"
   ],
-  "title": "OSSP 2026 technical submission v1",
+  "description": "Metadata committed at the root of a participant's submitted repository snapshot.",
+  "title": "OSSP 2026 repository submission metadata v1",
   "type": "object"
 }

@@ -101,7 +101,7 @@ docker build \
 
 실제 참가자 명령에는 `--cpus 2`, `--memory 2g`, `--memory-swap 2g`,
 `--pids-limit 32`와 `/tmp`의 `size=256m`을 적용합니다.
-등급별 실행 시간 120초도 같은 자원 프로필에 포함합니다.
+등급별 실행 시간 90초도 같은 자원 프로필에 포함합니다.
 
 공식 평가에 적용하는 최종 자원 한도는 다음과 같습니다.
 
@@ -110,14 +110,14 @@ docker build \
 | CPU | 2코어 |
 | 메모리 | 2 GiB, 추가 스왑 없음 |
 | 프로세스·스레드 합계 | 32개 |
-| 등급별 실행 시간 | 120초 |
+| 등급별 실행 시간 | 90초 |
 | `/tmp` | 256 MiB |
 | 출력 볼륨 | 4 MiB, inode 64개 |
 | stdout·stderr | 스트림별 총 출력량 1 MiB, 보관량 256 KiB |
 | OCI 압축 계층 합계 | 1 GiB |
 | 병합 루트 파일 시스템 겉보기 크기 | 2 GiB |
 
-4,400문항 공개 합성 입력으로 네 기준 라우터를 공식 Apple Silicon·Colima
+공개 Train/Dev 전체 입력으로 네 baseline을 공식 Apple Silicon·Colima
 환경에서 측정하고 Docker 출력·이미지 경계 통합 검증을 마쳐 위 값을
 동결했습니다. 측정 절차와 환경은
 [`APPLE_SILICON_MEASUREMENT.md`](APPLE_SILICON_MEASUREMENT.md), 반복별 결과와
@@ -130,7 +130,7 @@ inode 64개 한도 안에서 `submission.json` 하나만 만들어야 합니다.
 
 ## 시간 초과와 종료
 
-등급별 실행 시간 120초가 지나거나 로그 출력량 한도를 넘으면 운영자
+등급별 실행 시간 90초가 지나거나 로그 출력량 한도를 넘으면 운영자
 실행기가 참가자 컨테이너를 종료합니다. Docker는 먼저 `SIGTERM`을 전달하고
 5초 안에 끝나지 않으면 `SIGKILL`을 전달합니다. 메모리, 프로세스·스레드 수,
 임시 공간 또는 출력 공간 한도를 넘겨 종료된 경우도 참가자 실행 실패입니다.
@@ -158,6 +158,25 @@ Docker 호스트, 이미지 레지스트리, 입력 마운트나 평가 실행�
 감사 차이는 자동 실격이 아니라 운영자 검토 대상으로 분류합니다.
 
 ## 로컬 검증
+
+최종 이미지는 공개 Train/Dev 전체로 세 등급의 90초 한도를 미리 확인할 수
+있습니다.
+
+```console
+PYTHONPATH=src python3 tools/check_runtime.py \
+  --image my-router:check \
+  --report build/runtime-check-report.json
+```
+
+검사 도구는 이미지를 로컬 content ID로 고정한 뒤 `linux/arm64`, CPU 2개,
+메모리 2 GiB, 추가 스왑 없음, 프로세스·스레드 32개, 네트워크 없음과 읽기 전용
+루트 파일 시스템 조건으로 Fast/Balanced/Premium을 각각 실행합니다. 입력은
+materialization을 마친 공개 Train 1,760문항과 Dev 880문항입니다. 공개
+모델별 outcome과 최종 평가 자료는 컨테이너에 전달하지 않습니다.
+
+Docker 서버가 공식 `linux/arm64` 장비와 다르면 도구가 경고합니다. 로컬
+검사는 출력 파일을 사후 검증하고, 공식 평가는 4 MiB 제한 tmpfs와 운영자
+보안 검사를 추가로 적용하므로 최종 판정은 공식 환경의 실행 결과를 따릅니다.
 
 표준 라이브러리 테스트는 항상 실행합니다.
 

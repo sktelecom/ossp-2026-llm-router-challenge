@@ -126,14 +126,16 @@ def select_model(features: PromptFeatures, tier: str) -> str:
         raise ProtocolError(f"알 수 없는 tier: {tier}")
     score = complexity_score(features)
     if tier == "fast":
-        return "ax31" if score >= 8 else "ax31-light"
+        return (
+            "ax31" if score >= 3 and not features.long_context else "ax31-light"
+        )
     if tier == "balanced":
-        if score >= 9:
-            return "axk1-think"
-        return "ax31" if score >= 5 else "ax31-light"
-    if score >= 7:
-        return "axk1-think"
-    return "ax31" if score >= 3 else "ax31-light"
+        return (
+            "ax31" if score >= 2 and not features.long_context else "ax31-light"
+        )
+    # Without a learned output-length estimate, this deliberately weak baseline
+    # avoids the much less predictable think-model cost.
+    return "ax31"
 
 
 def make_submission(
@@ -150,7 +152,7 @@ def make_submission(
     if tier not in TIERS:
         raise ProtocolError(f"알 수 없는 tier: {tier}")
     if strategy not in {"always-light", "prompt-heuristic"}:
-        raise ValueError(f"알 수 없는 기준 라우터: {strategy}")
+        raise ValueError(f"알 수 없는 baseline 라우터: {strategy}")
     decisions = []
     for episode in inputs.episodes:
         model_id = (
@@ -193,7 +195,7 @@ def write_submission_atomic(path: Path, submission: Submission) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="router-run",
-        description="프롬프트 기반 기준 라우터를 한 등급에 대해 실행합니다.",
+        description="프롬프트 기반 baseline 라우터를 한 등급에 대해 실행합니다.",
     )
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--tier", choices=TIERS, required=True)

@@ -310,4 +310,4 @@ repository digest를 플랫폼별 증거와 확인한 뒤 같은 digest와 명�
 표준 라이브러리 테스트와 Docker 통합 테스트 명령은
 [`RUNTIME.md`](RUNTIME.md)의 로컬 검증 절차를 따릅니다. 공식 Apple Silicon
 장비에서는 [`APPLE_SILICON_MEASUREMENT.md`](APPLE_SILICON_MEASUREMENT.md)의
-사전 조건, cgroup v2 확인과 4,400문항 측정을 추가로 수행합니다.
+사전 조건, cgroup v2 확인과 공개 Train/Dev 전체 측정을 추가로 수행합니다.

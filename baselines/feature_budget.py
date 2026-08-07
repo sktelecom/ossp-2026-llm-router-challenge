@@ -89,7 +89,7 @@ def priority_score(episode: Episode) -> int:
 def _model_multipliers(policy: RoutingPolicy) -> Mapping[str, Decimal]:
     light = policy.models[policy.light_model_id]
     if any(model.fixed_cost != 0 for model in policy.models.values()):
-        raise ProtocolError("이 기준선은 fixed_cost가 0인 정책만 지원합니다.")
+        raise ProtocolError("이 baseline은 fixed_cost가 0인 정책만 지원합니다.")
     if light.input_token_rate <= 0 or light.output_token_rate <= 0:
         raise ProtocolError("경량 모델 토큰 단가는 0보다 커야 합니다.")
     return {
@@ -156,9 +156,9 @@ def make_feature_budget_submission(
     if tier not in TIERS:
         raise ProtocolError(f"알 수 없는 tier: {tier}")
     multipliers = _model_multipliers(policy)
-    required_models = {policy.light_model_id, "ax31", "axk1-think"}
+    required_models = {policy.light_model_id, "ax31"}
     if not required_models.issubset(multipliers):
-        raise ProtocolError("기준선에 필요한 모델 프로필이 정책에 없습니다.")
+        raise ProtocolError("baseline에 필요한 모델 프로필이 정책에 없습니다.")
 
     priorities = tuple(priority_score(episode) for episode in inputs.episodes)
     weights = _content_weights(inputs)
@@ -168,23 +168,12 @@ def make_feature_budget_submission(
     cost = baseline
 
     ax31_minimum = {"fast": 5, "balanced": 2, "premium": 0}[tier]
-    think_minimum = {"fast": 10, "balanced": 8, "premium": 2}[tier]
     cost = _upgrade_groups(
         priorities=priorities,
         weights=weights,
         selected=selected,
         target_model="ax31",
         minimum_priority=ax31_minimum,
-        multipliers=multipliers,
-        cost=cost,
-        cap=cap,
-    )
-    cost = _upgrade_groups(
-        priorities=priorities,
-        weights=weights,
-        selected=selected,
-        target_model="axk1-think",
-        minimum_priority=think_minimum,
         multipliers=multipliers,
         cost=cost,
         cap=cap,
@@ -212,7 +201,7 @@ def make_feature_budget_submission(
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="프롬프트 특징과 보수적 비용 배분을 사용하는 기준 라우터"
+        description="프롬프트 특징과 보수적 비용 배분을 사용하는 baseline 라우터"
     )
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--tier", choices=TIERS, required=True)

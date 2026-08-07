@@ -46,7 +46,7 @@ revision and evidence recorded under `data/sources/`.
 | RuleTaker | `Apache-2.0` | Redistributable |
 | CRUXEval input prediction | `MIT` | Redistributable |
 | CRUXEval output prediction | `MIT` | Redistributable |
-| BABILong 16K | `Apache-2.0 AND BSD-3-Clause` | Redistributable only with both notices |
+| BABILong 4K/16K | `Apache-2.0 AND BSD-3-Clause` | Redistributable only with both notices |
 
 Exact public counts and revisions are in the released data and source records.
 Private final-evaluation source counts, selection criteria, and aggregate

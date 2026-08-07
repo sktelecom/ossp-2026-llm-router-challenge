@@ -122,8 +122,8 @@ class ReproduceDeepMindMathematicsTests(unittest.TestCase):
 
     def test_repository_public_selection_is_sanitized_and_frozen(self):
         selection = RECIPE.load_public_selection(RECIPE.DEFAULT_SELECTION)
-        self.assertEqual(150, len(selection["train"]))
-        self.assertEqual(75, len(selection["dev"]))
+        self.assertEqual(303, len(selection["train"]))
+        self.assertEqual(153, len(selection["dev"]))
         for rows in selection.values():
             for row in rows:
                 self.assertEqual({"episode_id", "sample_id"}, set(row))

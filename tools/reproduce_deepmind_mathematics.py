@@ -36,7 +36,7 @@ EXPECTED_SHA256 = {
     "interpolate": "ede42cb2ae748e4929d216a8807eb4676bfce8a53d9343eba7c7d73964766408",
     "extrapolate": "d5c4b497f5472e23dbdff369f30d6e4c608a3ea997a2b387d375c6759b92b75a",
 }
-EXPECTED_PUBLIC_COUNTS = {"train": 150, "dev": 75}
+EXPECTED_PUBLIC_COUNTS = {"train": 303, "dev": 153}
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SELECTION = (
     REPOSITORY_ROOT

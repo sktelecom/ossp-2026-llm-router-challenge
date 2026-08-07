@@ -15,6 +15,6 @@ SPDX-License-Identifier: Apache-2.0
 - [`outcome.v1.schema.json`](outcome.v1.schema.json): 모델별 공개 평가 결과
 - [`submission.v1.schema.json`](submission.v1.schema.json): 등급별 모델 선택 결과
 - [`technical-submission.v1.schema.json`](technical-submission.v1.schema.json):
-  공식 접수용 `submission-ossp-skt.json`. 저장소의
+  제출 저장소 루트에 커밋하는 `submission-ossp-skt.json`. 저장소의
   `tools/validate_technical_submission.py`로 검사할 수 있습니다.
 - [`policy.v1.schema.json`](policy.v1.schema.json): 비용과 tier 정책

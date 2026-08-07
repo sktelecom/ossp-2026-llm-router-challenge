@@ -3,34 +3,33 @@ SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# 기준 라우터 실행 성능 측정
+# Baseline 실행 성능 측정
 
-이 문서는 공개 합성 입력으로 수행한 Apple Silicon·Colima 공식 플랫폼 참고 측정입니다.
-실제 Train/Dev나
-최종 평가 문항, 정답, 모델 출력은 사용하지 않았습니다.
+이 문서는 공개 Train/Dev 입력으로 수행한 Apple Silicon·Colima 공식 플랫폼 참고 측정입니다.
+공개 모델별 outcome, 정답, 모델 출력과 최종 평가 자료는 사용하지 않았습니다.
 
-- 문항 수: 4,400
+- 문항 수: 2,640
 - 반복 횟수: 구현·등급 조합마다 5
 - 환경: Darwin 25.3.0 arm64, Python 3.9.6
-- 합성 입력 크기: 11.24 MiB
+- 실행 입력 크기: 11.23 MiB
 - 반복 사이 운영체제 파일 페이지 캐시 강제 비우기: 아니요
 
 ## 호스트 측정 결과
 
 | 구현 | 등급 | 경과 시간 중앙값/최댓값(초) | CPU 중앙값/최댓값(초) | 최대 RSS | 출력 크기 | 결정적 결과 | ID·순서 감사 |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| always-light | fast | 0.1608 / 0.1614 | 0.1266 / 0.1286 | 61.72 MiB | 0.33 MiB | 예 | 통과 |
-| always-light | balanced | 0.1604 / 0.1636 | 0.1256 / 0.1276 | 61.73 MiB | 0.33 MiB | 예 | 통과 |
-| always-light | premium | 0.1621 / 0.1643 | 0.1276 / 0.1282 | 61.73 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | fast | 1.3219 / 1.3397 | 1.2797 / 1.2812 | 61.75 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | balanced | 1.3470 / 1.3813 | 1.2818 / 1.3347 | 61.75 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | premium | 1.3364 / 1.3532 | 1.2776 / 1.2853 | 61.72 MiB | 0.32 MiB | 예 | 통과 |
-| feature-budget | fast | 3.0256 / 3.0733 | 2.9842 / 3.0419 | 62.05 MiB | 0.33 MiB | 예 | 통과 |
-| feature-budget | balanced | 3.0126 / 3.0370 | 2.9770 / 3.0028 | 62.11 MiB | 0.31 MiB | 예 | 통과 |
-| feature-budget | premium | 3.0439 / 3.0673 | 2.9833 / 3.0112 | 62.02 MiB | 0.33 MiB | 예 | 통과 |
-| hash-regex | fast | 7.6584 / 8.5238 | 7.5846 / 8.2028 | 63.50 MiB | 0.33 MiB | 예 | 통과 |
-| hash-regex | balanced | 7.5803 / 7.6006 | 7.5106 / 7.5284 | 63.48 MiB | 0.32 MiB | 예 | 통과 |
-| hash-regex | premium | 7.5487 / 7.5720 | 7.4908 / 7.5160 | 63.55 MiB | 0.31 MiB | 예 | 통과 |
+| always-light | fast | 0.2073 / 0.2218 | 0.1378 / 0.1450 | 98.97 MiB | 0.19 MiB | 예 | 통과 |
+| always-light | balanced | 0.2199 / 0.3684 | 0.1419 / 0.2181 | 99.14 MiB | 0.19 MiB | 예 | 통과 |
+| always-light | premium | 0.2091 / 0.2136 | 0.1406 / 0.1437 | 98.77 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | fast | 2.1612 / 2.1914 | 2.0991 / 2.1021 | 98.97 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | balanced | 2.1441 / 2.1663 | 2.0844 / 2.1065 | 98.91 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | premium | 2.1504 / 2.2166 | 2.0938 / 2.1230 | 98.91 MiB | 0.18 MiB | 예 | 통과 |
+| feature-budget | fast | 4.9526 / 5.1905 | 4.8674 / 5.0292 | 99.28 MiB | 0.19 MiB | 예 | 통과 |
+| feature-budget | balanced | 4.8692 / 4.9194 | 4.7906 / 4.8317 | 99.19 MiB | 0.19 MiB | 예 | 통과 |
+| feature-budget | premium | 5.0142 / 6.4811 | 4.9202 / 5.2628 | 98.88 MiB | 0.18 MiB | 예 | 통과 |
+| hash-regex | fast | 9.7518 / 12.5048 | 9.5679 / 10.6649 | 100.75 MiB | 0.19 MiB | 예 | 통과 |
+| hash-regex | balanced | 9.0321 / 9.7549 | 8.9933 / 9.4266 | 101.81 MiB | 0.19 MiB | 예 | 통과 |
+| hash-regex | premium | 9.9896 / 11.1229 | 9.7745 / 9.8224 | 101.69 MiB | 0.19 MiB | 예 | 통과 |
 
 ## 격리 컨테이너 측정 결과
 
@@ -40,36 +39,36 @@ SPDX-License-Identifier: Apache-2.0
 
 | 구현 | 등급 | 경과 시간 중앙값/최댓값(초) | CPU 중앙값/최댓값(초) | 최대 RSS | 출력 크기 | 결정적 결과 | ID·순서 감사 |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| always-light | fast | 0.2729 / 0.3984 | 0.1788 / 0.2042 | 45.11 MiB | 0.33 MiB | 예 | 통과 |
-| always-light | balanced | 0.2646 / 0.2770 | 0.1730 / 0.1779 | 45.20 MiB | 0.33 MiB | 예 | 통과 |
-| always-light | premium | 0.2668 / 0.2806 | 0.1728 / 0.1764 | 45.24 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | fast | 1.1754 / 1.1996 | 1.0837 / 1.0984 | 45.22 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | balanced | 1.2519 / 1.2580 | 1.1560 / 1.1567 | 45.21 MiB | 0.33 MiB | 예 | 통과 |
-| prompt-heuristic | premium | 1.1752 / 1.1792 | 1.0757 / 1.0779 | 45.23 MiB | 0.32 MiB | 예 | 통과 |
-| feature-budget | fast | 2.5321 / 2.5386 | 2.4389 / 2.4433 | 45.21 MiB | 0.33 MiB | 예 | 통과 |
-| feature-budget | balanced | 2.5440 / 2.5620 | 2.4441 / 2.4515 | 45.23 MiB | 0.31 MiB | 예 | 통과 |
-| feature-budget | premium | 2.5446 / 2.6045 | 2.4454 / 2.5125 | 45.23 MiB | 0.33 MiB | 예 | 통과 |
-| hash-regex | fast | 5.6011 / 5.6958 | 5.5075 / 5.5866 | 45.22 MiB | 0.33 MiB | 예 | 통과 |
-| hash-regex | balanced | 5.7595 / 5.7859 | 5.6323 / 5.6819 | 45.24 MiB | 0.32 MiB | 예 | 통과 |
-| hash-regex | premium | 5.6097 / 5.7153 | 5.5097 / 5.6213 | 45.24 MiB | 0.31 MiB | 예 | 통과 |
+| always-light | fast | 0.3771 / 0.6319 | 0.2748 / 0.4422 | 77.37 MiB | 0.19 MiB | 예 | 통과 |
+| always-light | balanced | 0.3070 / 0.3947 | 0.2012 / 0.2184 | 77.27 MiB | 0.19 MiB | 예 | 통과 |
+| always-light | premium | 0.3751 / 0.5833 | 0.2195 / 0.3600 | 77.36 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | fast | 1.8510 / 1.8847 | 1.7155 / 1.7553 | 77.34 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | balanced | 1.9590 / 1.9780 | 1.7838 / 1.8253 | 77.34 MiB | 0.19 MiB | 예 | 통과 |
+| prompt-heuristic | premium | 1.7978 / 2.0219 | 1.6653 / 1.8564 | 77.36 MiB | 0.18 MiB | 예 | 통과 |
+| feature-budget | fast | 3.8353 / 6.6640 | 3.6982 / 6.0798 | 77.33 MiB | 0.19 MiB | 예 | 통과 |
+| feature-budget | balanced | 3.7761 / 4.0553 | 3.6690 / 3.9036 | 77.36 MiB | 0.19 MiB | 예 | 통과 |
+| feature-budget | premium | 3.9284 / 3.9725 | 3.8109 / 3.8528 | 77.36 MiB | 0.18 MiB | 예 | 통과 |
+| hash-regex | fast | 6.7086 / 6.8452 | 6.5780 / 6.7187 | 77.34 MiB | 0.19 MiB | 예 | 통과 |
+| hash-regex | balanced | 6.9509 / 7.0044 | 6.7904 / 6.8169 | 77.37 MiB | 0.19 MiB | 예 | 통과 |
+| hash-regex | premium | 6.7192 / 6.8123 | 6.5999 / 6.6871 | 77.37 MiB | 0.19 MiB | 예 | 통과 |
 
 위 컨테이너 결과는 CPU 2코어, 메모리 2.00 GiB, `--memory-swap` 합계 2.00 GiB, PID·스레드 합계 32개로 측정했습니다.
 임시 공간은 256.00 MiB였으며, 이 값들은 아래 최종 프로필을 적용한 공식 플랫폼 참고 측정 조건입니다.
 
 공식 플랫폼 cgroup v2 반복 측정의 관측 최댓값:
 
-- `memory.peak`: 49.10 MiB
-- `pids.peak`: 6
-- CPU 사용량 증가분: 5562704 µs
-- `cpu.stat` 최종 사용량/제한 횟수/제한 시간: 5682627 µs / 0 / 0 µs
+- `memory.peak`: 81.30 MiB
+- `pids.peak`: 7
+- CPU 사용량 증가분: 6682419 µs
+- `cpu.stat` 최종 사용량/제한 횟수/제한 시간: 6817971 µs / 0 / 0 µs
 
 ## 최종 자원 한도
 
 아래 값은 대표 라우터 측정과 공식 출력·이미지 경계 검증을 통과해 동결한 등급별 컨테이너 한 번의 최종 상한입니다.
-현재 기준 라우터 측정일은 2026-08-06입니다.
+현재 baseline 측정일은 2026-08-06입니다.
 
 - CPU: 2코어
-- 전체 실행 시간: 120초
+- 전체 실행 시간: 90초
 - 메모리: 2.00 GiB, 추가 스왑 없음
 - 프로세스·스레드: 합계 32개
 - 제한 출력 볼륨: 4.00 MiB, inode 64개
@@ -86,7 +85,7 @@ Docker 컨텍스트 `colima`에서 네트워크 없음, 읽기 전용 루트, �
 컨테이너 서버 환경은 linux/arm64입니다.
 
 - `docker image inspect`에서 얻은 이미지 `Size`: `ossp-router:measurement` (45.29 MiB)
-- 컨테이너 안에서 측정한 읽기 전용 루트 파일 시스템 겉보기 크기: 148.66 MiB
+- 컨테이너 안에서 측정한 읽기 전용 루트 파일 시스템 겉보기 크기: 148.67 MiB
 
 위 로컬 값, OCI 매니페스트의 압축 계층 합계와 풀린 루트 파일 시스템은
 서로 다른 지표이므로 바꿔 쓸 수 없습니다.

@@ -113,7 +113,7 @@ class ImageSizeEvidence:
 
 OFFICIAL_RESOURCE_LIMITS = RuntimeResourceLimits(
     cpu_cores=2,
-    wall_time_seconds=120,
+    wall_time_seconds=90,
     memory_bytes=2 * 1024 * 1024 * 1024,
     memory_swap_total_bytes=2 * 1024 * 1024 * 1024,
     processes_and_threads_total=32,

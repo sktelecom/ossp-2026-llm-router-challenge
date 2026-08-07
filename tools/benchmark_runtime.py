@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Measure representative routers on a public, synthetic 4,400-item batch."""
+"""Measure representative routers on materialized public Train/Dev inputs."""
 
 from __future__ import annotations
 
@@ -36,6 +36,10 @@ from ossp_router.protocol import (
     load_submission,
     write_json,
 )
+from ossp_router.public_runtime import (
+    PUBLIC_RUNTIME_PROFILE_ID,
+    load_public_runtime_workload,
+)
 from ossp_router.runtime import (
     DEFAULT_TERMINATION_GRACE_SECONDS,
     PHASE_C_CANDIDATE_LIMITS,
@@ -44,6 +48,9 @@ from ossp_router.runtime import (
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+DEFAULT_TRAIN_INPUT = ROOT / "data/materialized/train/inputs.json"
+DEFAULT_DEV_INPUT = ROOT / "data/materialized/dev/inputs.json"
+DEFAULT_PUBLIC_DATA_REGISTRY = ROOT / "data/public-data.v1.json"
 STRATEGIES = (
     "always-light",
     "prompt-heuristic",
@@ -51,7 +58,6 @@ STRATEGIES = (
     "hash-regex",
 )
 REPRESENTATIVE_STRATEGIES = frozenset(("feature-budget", "hash-regex"))
-DEFAULT_EPISODES = 4_400
 DEFAULT_REPETITIONS = 5
 MEASUREMENT_MODES = ("local-screening", "apple-silicon-colima")
 APPLE_SILICON_OPERATOR_ATTESTATION = "I_ATTEST_APPLE_SILICON_COLIMA"
@@ -147,85 +153,6 @@ print(json.dumps({
     "cgroup_v2": cgroup_metrics,
 }, sort_keys=True, separators=(",", ":")))
 """
-
-
-def _synthetic_episode(index: int) -> Dict[str, Any]:
-    marker = f"sample-{index:04d}"
-    kind = index % 8
-    if kind == 0:
-        return {
-            "episode_id": marker,
-            "prompt": f"{marker}: 다음 문장을 한 문장으로 요약하세요. 간결한 설명입니다.",
-        }
-    if kind == 1:
-        return {
-            "episode_id": marker,
-            "prompt": f"{marker}: Explain the main idea in one concise sentence.",
-        }
-    if kind == 2:
-        return {
-            "episode_id": marker,
-            "prompt": (
-                f"{marker}: ```python\n"
-                "def transform(values):\n"
-                "    return [value * 2 for value in values]\n"
-                "```\nAnalyze the algorithm and complexity."
-            ),
-        }
-    if kind == 3:
-        return {
-            "episode_id": marker,
-            "prompt": (
-                f"{marker}: Prove that x^2 + 2*x + 1 = (x+1)^2. "
-                "Derive each step for 12, 24, 48, and 96."
-            ),
-        }
-    if kind == 4:
-        return {
-            "episode_id": marker,
-            "messages": [
-                {"role": "system", "content": "Answer using only the prompt."},
-                {
-                    "role": "user",
-                    "content": f"{marker}: Compare two simple sorting algorithms.",
-                },
-                {"role": "assistant", "content": "State assumptions first."},
-            ],
-        }
-    if kind == 5:
-        paragraph = (
-            "This is synthetic context written only for runtime measurement. "
-            "It contains no benchmark question, answer, or model output. "
-        )
-        return {
-            "episode_id": marker,
-            "prompt": f"{marker}: {paragraph * 18}Summarize the context.",
-        }
-    if kind == 6:
-        equation = "3*x + 7 = 31; x = 8. "
-        return {
-            "episode_id": marker,
-            "prompt": f"{marker}: {equation * 15}Explain the calculation.",
-        }
-    paragraph = (
-        "긴 문맥 실행 시간을 확인하기 위한 공개 합성 문장입니다. "
-        "과제 원문, 정답, 모델 출력은 포함하지 않습니다. "
-    )
-    return {
-        "episode_id": marker,
-        "prompt": f"{marker}: {paragraph * 120}핵심 구조를 분석하세요.",
-    }
-
-
-def make_synthetic_input(count: int) -> Dict[str, Any]:
-    if count < 1:
-        raise ValueError("문항 수는 1 이상이어야 합니다.")
-    return {
-        "schema_version": 1,
-        "challenge_id": "ossp-2026-runtime-benchmark",
-        "split": "synthetic-runtime",
-        "episodes": [_synthetic_episode(index) for index in range(count)],
-    }
 
 
 def _rss_bytes(raw_value: int) -> int:
@@ -960,7 +887,7 @@ def _public_container_argv(command: Sequence[str]) -> List[str]:
             and ",dst=/challenge/input/inputs.json," in argument
         ):
             public[index] = (
-                "type=bind,src=<synthetic-input>,"
+                "type=bind,src=<public-runtime-input>,"
                 "dst=/challenge/input/inputs.json,readonly"
             )
         elif (
@@ -1243,7 +1170,7 @@ def _proposal(
         else [*results, *container_results]
     )
     if not measured_results:
-        raise RuntimeError("자원 제안에 사용할 기준 라우터 측정값이 없습니다.")
+        raise RuntimeError("자원 제안에 사용할 baseline 측정값이 없습니다.")
     max_elapsed = max(
         repetition["elapsed_seconds"]
         for result in measured_results
@@ -1327,7 +1254,7 @@ def _proposal(
             "성능을 대신하지는 않습니다."
             if container_results
             else (
-                "이미지 크기는 기록했지만 기준 라우터 시간과 RSS는 호스트 "
+                "이미지 크기는 기록했지만 baseline 시간과 RSS는 호스트 "
                 "Python 실행값이므로 컨테이너 오버헤드를 포함하지 않습니다."
             )
         )
@@ -1415,20 +1342,20 @@ def _proposal(
         ),
         "limitations": [
             (
-                "이번 Apple Silicon·Colima 측정은 공개 합성 입력만 사용합니다. "
+                "이번 Apple Silicon·Colima 측정은 공개 Train/Dev 입력만 사용합니다. "
                 "최종 한도 동결에는 별도로 통과한 공식 출력·이미지 경계 통합 "
                 "검증도 함께 사용했습니다."
                 if final_limits_frozen
                 else (
-                    "이번 Apple Silicon·Colima 측정은 공개 합성 입력만 사용하며, "
+                    "이번 Apple Silicon·Colima 측정은 공개 Train/Dev 입력만 사용하며, "
                     "공식 출력 tmpfs·임시 공간과 OCI 크기 경계를 별도로 "
                     "검증하기 전에는 최종 자원 한도를 단독으로 확정하는 "
                     "근거가 아닙니다."
                 )
                 if apple_silicon_colima_completed
                 else (
-                    "현재 기록된 기준 라우터 실행 성능은 최종 평가 장비가 "
-                    "아닌 로컬 환경의 합성 입력 측정입니다."
+                    "현재 기록된 baseline 실행 성능은 최종 평가 장비가 "
+                    "아닌 로컬 환경의 공개 Train/Dev 입력 측정입니다."
                 )
             ),
             container_limitation,
@@ -1451,7 +1378,7 @@ def _proposal(
                 else (
                     "프로세스와 운영체제 스레드 피크, cgroup memory.peak, "
                     "임시 저장공간 피크와 선택한 플랫폼의 OCI 압축 계층 "
-                    "합계는 이번 기준 라우터 보고서에서 측정하지 않았습니다."
+                    "합계는 이번 baseline 보고서에서 측정하지 않았습니다."
                 )
             ),
             (
@@ -1586,16 +1513,15 @@ def _markdown(report: Mapping[str, Any]) -> str:
         "SPDX-License-" + "Identifier: Apache-2.0",
         "-->",
         "",
-        "# 기준 라우터 실행 성능 측정",
+        "# Baseline 실행 성능 측정",
         "",
         (
-            "이 문서는 공개 합성 입력으로 수행한 Apple Silicon·Colima "
+            "이 문서는 공개 Train/Dev 입력으로 수행한 Apple Silicon·Colima "
             "공식 플랫폼 참고 측정입니다."
             if official
-            else "이 문서는 공개 합성 입력으로 수행한 로컬 예비 측정입니다."
+            else "이 문서는 공개 Train/Dev 입력으로 수행한 로컬 예비 측정입니다."
         ),
-        "실제 Train/Dev나",
-        "최종 평가 문항, 정답, 모델 출력은 사용하지 않았습니다.",
+        "공개 모델별 outcome, 정답, 모델 출력과 최종 평가 자료는 사용하지 않았습니다.",
         "",
         f"- 문항 수: {report['input']['episodes']:,}",
         f"- 반복 횟수: 구현·등급 조합마다 {report['repetitions']}",
@@ -1604,7 +1530,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
             f"{report['environment']['system']} {report['environment']['release']} "
             f"{report['environment']['machine']}, Python {report['environment']['python']}"
         ),
-        f"- 합성 입력 크기: {_human_bytes(report['input']['bytes'])}",
+        f"- 실행 입력 크기: {_human_bytes(report['input']['bytes'])}",
         (
             "- 반복 사이 운영체제 파일 페이지 캐시 강제 비우기: "
             + (
@@ -1786,7 +1712,7 @@ def _markdown(report: Mapping[str, Any]) -> str:
                 )
             ),
             (
-                f"현재 기준 라우터 측정일은 {report['generated_at'][:10]}입니다."
+                f"현재 baseline 측정일은 {report['generated_at'][:10]}입니다."
             ),
             "",
             f"- CPU: {proposal['cpu_cores']}코어",
@@ -1867,10 +1793,27 @@ def _markdown(report: Mapping[str, Any]) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="대표 기준 라우터의 실행 자원을 측정합니다."
+        description="대표 baseline의 실행 자원을 측정합니다."
     )
-    parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES)
     parser.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
+    parser.add_argument(
+        "--train-input",
+        type=pathlib.Path,
+        default=DEFAULT_TRAIN_INPUT,
+        help="materialized 공개 Train 입력",
+    )
+    parser.add_argument(
+        "--dev-input",
+        type=pathlib.Path,
+        default=DEFAULT_DEV_INPUT,
+        help="materialized 공개 Dev 입력",
+    )
+    parser.add_argument(
+        "--registry",
+        type=pathlib.Path,
+        default=DEFAULT_PUBLIC_DATA_REGISTRY,
+        help="공개 자료 수량과 SHA-256 registry",
+    )
     parser.add_argument(
         "--print-source-manifest-sha256",
         action="store_true",
@@ -2129,11 +2072,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         raise SystemExit(
             "apple-silicon-colima 측정에는 --container-image가 필요합니다."
         )
-    if official_mode and args.episodes != DEFAULT_EPISODES:
-        raise SystemExit(
-            "apple-silicon-colima 완료 보고서는 정확히 "
-            f"{DEFAULT_EPISODES}문항으로 측정해야 합니다."
-        )
     source_tree_manifest = _source_tree_manifest()
     docker = shutil.which("docker")
     colima = shutil.which("colima")
@@ -2205,11 +2143,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         target.chmod(0o755)
         input_path = target / "inputs.json"
         variant_path = target / "inputs-audit.json"
-        write_json(input_path, make_synthetic_input(args.episodes))
+        try:
+            public_inputs = load_public_runtime_workload(
+                train_path=args.train_input,
+                dev_path=args.dev_input,
+                registry_path=args.registry,
+            )
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        write_json(input_path, input_batch_to_dict(public_inputs))
         inputs = load_input(input_path)
         audit_variant = make_id_order_audit_variant(
             inputs,
-            secret=b"public-synthetic-runtime-benchmark-audit-v1",
+            secret=b"public-train-dev-runtime-benchmark-audit-v1",
         )
         write_json(variant_path, input_batch_to_dict(audit_variant.inputs))
         variant_inputs = load_input(variant_path)
@@ -2327,7 +2273,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ),
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "input": {
-                "kind": "public-synthetic-no-evaluation-content",
+                "kind": "materialized-public-train-dev-inputs",
+                "profile_id": PUBLIC_RUNTIME_PROFILE_ID,
+                "basis": "materialized-public-train-dev-inputs",
+                "represents_evaluation_distribution": False,
                 "episodes": len(inputs.episodes),
                 "bytes": input_path.stat().st_size,
                 "sha256": hashlib.sha256(input_path.read_bytes()).hexdigest(),

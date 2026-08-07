@@ -1088,7 +1088,7 @@ class RuntimeValidationTest(unittest.TestCase):
     def test_official_limits_match_report_and_runtime_docs(self) -> None:
         limits = OFFICIAL_RESOURCE_LIMITS
         self.assertEqual(2, limits.cpu_cores)
-        self.assertEqual(120, limits.wall_time_seconds)
+        self.assertEqual(90, limits.wall_time_seconds)
         self.assertEqual(2 * 1024**3, limits.memory_bytes)
         self.assertEqual(2 * 1024**3, limits.memory_swap_total_bytes)
         self.assertEqual(32, limits.processes_and_threads_total)
@@ -1173,7 +1173,7 @@ class RuntimeValidationTest(unittest.TestCase):
             "--memory-swap 2g",
             "--pids-limit 32",
             "size=256m",
-            "등급별 실행 시간 120초",
+            "등급별 실행 시간 90초",
         ):
             self.assertIn(phrase, runtime_text)
         self.assertIn("최종 자원 한도", runtime_text)

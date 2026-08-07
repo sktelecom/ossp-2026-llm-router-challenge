@@ -26,9 +26,9 @@ runtime을 사용합니다. 이 문서는 플랫폼을 정당화하기 위한 �
 디스크 20 GiB와 Docker runtime을 사용했습니다. Docker 서버는
 `linux/arm64`, cgroup v2였습니다.
 
-네 기준 라우터의 4,400문항 반복 측정과 83개 Docker 실행 경계 통합 테스트를
+네 baseline의 공개 Train/Dev 전체 반복 측정과 83개 Docker 실행 경계 통합 테스트를
 통과해 참가 컨테이너 한도를 CPU 2개, 메모리 2 GiB, 추가 스왑 없음,
-프로세스·스레드 합계 32개와 등급별 120초로 동결했습니다. 출력·임시 공간,
+프로세스·스레드 합계 32개와 등급별 90초로 동결했습니다. 출력·임시 공간,
 로그와 이미지 크기를 포함한 전체 값은 [`RUNTIME.md`](RUNTIME.md)에
 정의합니다.
 
@@ -39,9 +39,11 @@ runtime을 사용합니다. 이 문서는 플랫폼을 정당화하기 위한 �
 3. Colima profile과 Docker daemon은 `aarch64`/`linux/arm64`, cgroup v2여야
    합니다.
 4. Docker context는 해당 Mac의 로컬 Unix socket이어야 합니다.
-5. 측정 입력은 평가 자료가 아닌 공개 합성 4,400문항만 사용합니다.
+5. 공개 Train/Dev materialization을 완료하고 두 입력 파일의 SHA-256과 문항
+   수가 `data/public-data.v1.json`과 일치해야 합니다. 모델별 outcome과 최종
+   평가 자료는 측정에 사용하지 않습니다.
 
-## 기준 라우터 측정과 경계 검증
+## Baseline 측정과 경계 검증
 
 소스 결속 label을 넣어 이미지를 빌드합니다.
 
@@ -62,7 +64,7 @@ OSSP_RUN_CONTAINER_TESTS=1 PYTHONPATH=src \
   python3 -m unittest tests.test_runtime
 ```
 
-이 테스트가 `Ran 83 tests; OK`로 끝난 뒤 정확히 4,400문항,
+이 테스트가 `Ran 83 tests; OK`로 끝난 뒤 공개 Train/Dev 전체를
 구현·등급 조합별 5회로 측정합니다. 두 확인 문자열은 운영자가 각 조건을
 직접 확인한 경우에만 지정합니다.
 
@@ -83,12 +85,12 @@ PYTHONPATH=src python3 tools/benchmark_runtime.py \
 
 ## 최종 한도 동결 기준
 
-기준 라우터만 빠르다는 이유로 한도를 줄이지 않습니다. 공개 규칙에서 허용할
+baseline만 빠르다는 이유로 한도를 줄이지 않습니다. 공개 규칙에서 허용할
 대표적인 프롬프트 특징 기반 구현과 학습형 선형 분류기 구현을 같은 이미지
 경계에서 측정했습니다. 다음 조건을 모두 만족한 경우에만 보고서 상태를
 `final-frozen`으로 기록합니다.
 
-- 모든 대표 구현이 4,400문항과 세 등급에서 제한에 걸리지 않음
+- 모든 대표 구현이 공개 Train/Dev 전체와 세 등급에서 제한에 걸리지 않음
 - 반복 사이 결과가 결정적이고 ID·순서 감사를 통과함
 - cgroup `memory.peak`, `pids.peak`, CPU throttling과 실행 시간 기록이 완전함
 - 공식 tmpfs 출력 볼륨, 임시 공간과 OCI 이미지 크기 경계를 별도로 검증함

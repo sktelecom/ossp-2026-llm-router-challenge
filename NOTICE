@@ -8,7 +8,8 @@ The Apache License 2.0 in the root LICENSE file applies to original project
 material unless a file carries different licensing information. It does not
 relicense third-party benchmark material.
 
-The current repository distributes only independently authored toy inputs and
-content-free toy outcomes. It contains no benchmark prompts or generations.
-Any later benchmark material must include its upstream attribution and notices
-as described in DATA_LICENSES.md.
+The repository distributes approved public Train/Dev prompt adaptations and
+content-free outcomes. It contains no model generations, model answers, gold
+answers, or AIME problem text. Third-party benchmark material retains its
+upstream license, attribution, modification notice, and distribution terms as
+described in DATA_LICENSES.md and THIRD_PARTY_NOTICES.md.

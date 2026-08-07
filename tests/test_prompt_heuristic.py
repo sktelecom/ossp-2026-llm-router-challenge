@@ -119,6 +119,27 @@ class PromptHeuristicTest(unittest.TestCase):
                     ),
                 )
 
+    def test_tiers_use_conservative_monotonic_model_choices(self) -> None:
+        batch = _batch()
+        self.assertEqual(
+            {
+                "fast": ["ax31-light", "ax31", "ax31"],
+                "balanced": ["ax31-light", "ax31", "ax31"],
+                "premium": ["ax31", "ax31", "ax31"],
+            },
+            {
+                tier: [
+                    decision.model_id
+                    for decision in make_submission(
+                        batch,
+                        self.policy,
+                        tier,
+                    ).decisions
+                ]
+                for tier in ("fast", "balanced", "premium")
+            },
+        )
+
     def test_same_input_and_tier_are_byte_deterministic(self) -> None:
         environment = dict(os.environ)
         environment["PYTHONPATH"] = str(ROOT / "src")

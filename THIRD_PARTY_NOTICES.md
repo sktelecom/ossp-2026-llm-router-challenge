@@ -37,12 +37,12 @@ Copyright (c) 2021 OpenAI. Licensed under the
 [MIT License](LICENSES/MIT.txt). The adaptation selects public test questions,
 omits solutions and answers, and assigns opaque episode IDs.
 
-## BABILong 16K components
+## BABILong 4K/16K components
 
 The bAbI tasks component is copyright (c) 2015-present Facebook, Inc. and is
 licensed under [BSD-3-Clause](LICENSES/BSD-3-Clause.txt). BABILong code and the
 PG-19 component are licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
-The adaptation uses only approved 16K configurations, adds a zero-shot task
+The adaptation uses only approved 4K and 16K configurations, adds a zero-shot task
 instruction, omits targets, and assigns opaque episode IDs. Neither Facebook
 nor any contributor endorses this project.
 

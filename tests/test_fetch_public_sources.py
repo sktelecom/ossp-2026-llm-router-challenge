@@ -41,6 +41,24 @@ class FetchPublicSourcesTests(unittest.TestCase):
                 FETCH._sha256_text(file_record["sha256"], "sha256")
                 FETCH.source_file_url(source, file_record)
 
+    def test_babilong_pins_cover_4k_and_16k_and_math_selection_is_bound(self):
+        sources = FETCH.load_source_pins(FETCH.DEFAULT_PINS)
+        babilong = sources["babilong-4k-16k"]
+        self.assertEqual(
+            {
+                f"data/qa{task}/{context}.json"
+                for task in range(1, 11)
+                for context in ("4k", "16k")
+            },
+            {record["path"] for record in babilong["files"]},
+        )
+        mathematics = sources["deepmind-mathematics"]
+        selection = ROOT / "data/sources" / mathematics["public_selection"]
+        self.assertEqual(
+            mathematics["public_selection_sha256"],
+            hashlib.sha256(selection.read_bytes()).hexdigest(),
+        )
+
     def test_huggingface_url_uses_pinned_revision(self):
         source = {
             "source_type": "huggingface",

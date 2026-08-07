@@ -171,6 +171,40 @@ class HashRegexBaselineTest(unittest.TestCase):
                     _by_content(changed, reordered),
                 )
 
+    def test_ax31_fill_keeps_existing_non_light_choices(self) -> None:
+        scores = (
+            {"ax31-light": 0.1, "ax31": 0.8, "axk1-think": 0.9},
+            {"ax31-light": 0.1, "ax31": 0.8, "axk1-think": 0.9},
+            {"ax31-light": 0.1, "ax31": 0.8, "axk1-think": 0.9},
+        )
+        costs = (
+            {"ax31-light": 1.0, "ax31": 2.0, "axk1-think": 3.0},
+            {"ax31-light": 1.0, "ax31": 2.0, "axk1-think": 3.0},
+            {"ax31-light": 1.0, "ax31": 2.0, "axk1-think": 3.0},
+        )
+        selected, ratio = hash_regex.fill_ax31_upgrades(
+            ("ax31-light", "ax31", "axk1-think"),
+            scores,
+            costs,
+            budget_multiplier=4.0,
+            safety_ratio=0.65,
+        )
+        self.assertEqual(("ax31", "ax31", "axk1-think"), selected)
+        self.assertEqual(7.0 / 3.0, ratio)
+
+    def test_only_premium_uses_ax31_fill(self) -> None:
+        for tier in ("fast", "balanced", "premium"):
+            with self.subTest(tier=tier):
+                plan = hash_regex.make_hash_regex_submission(
+                    self.inputs, self.policy, self.artifact, tier
+                )
+                self.assertEqual(
+                    hash_regex.PREMIUM_AX31_FILL_SAFETY_RATIO
+                    if tier == "premium"
+                    else None,
+                    plan.ax31_fill_safety_ratio,
+                )
+
     def test_artifact_parser_rejects_undeclared_fields(self) -> None:
         raw = json.loads(self.artifact_path.read_text(encoding="utf-8"))
         raw["undeclared_extension"] = {"some-key": "some-value"}
@@ -202,7 +236,7 @@ class HashRegexBaselineTest(unittest.TestCase):
             summary["validation_outcomes_sha256"],
         )
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        self.assertEqual("0.667303102625", report["final_score"])
+        self.assertEqual("0.695369318182", report["final_score"])
         self.assertTrue(
             all(item["budget_passed"] for item in report["tiers"].values())
         )

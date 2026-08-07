@@ -29,10 +29,12 @@ SPDX-License-Identifier: Apache-2.0
 
 ## 공개 재현성·검토 자료
 
-- [runtime-benchmark.md](runtime-benchmark.md): 4,400문항 로컬 자원 측정
+- [runtime-benchmark.md](runtime-benchmark.md): 공개 Train/Dev 공식 플랫폼 참고 측정
 - [APPLE_SILICON_MEASUREMENT.md](APPLE_SILICON_MEASUREMENT.md): 공식
   Apple Silicon·Colima 측정과 자원 한도 동결 절차
 - [REVIEW_GUIDE.md](REVIEW_GUIDE.md): 관점별 검토 범위와 한국어 표현 확인 사항
 
 참가자에게 적용되는 최종 자원 한도는 측정 문서가 아니라
 [`RUNTIME.md`](RUNTIME.md)를 기준으로 합니다.
+참가자 이미지는 `tools/check_runtime.py`로 공개 Train/Dev에서 미리 점검할 수
+있습니다.

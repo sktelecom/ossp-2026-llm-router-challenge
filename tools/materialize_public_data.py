@@ -28,8 +28,8 @@ DEFAULT_CACHE = ROOT / "data" / "cache" / "public-sources"
 DEFAULT_OUTPUT = ROOT / "data" / "materialized"
 CHALLENGE_ID = "ossp-2026-llm-router-challenge"
 EXPECTED_COUNTS = {
-    "train": {"base": 822, "source_fetch": 16, "full": 838},
-    "dev": {"base": 411, "source_fetch": 8, "full": 419},
+    "train": {"base": 1736, "source_fetch": 24, "full": 1760},
+    "dev": {"base": 868, "source_fetch": 12, "full": 880},
 }
 AIME_SOURCE_YEAR = {"aime24-public": 2024, "aime25-public": 2025}
 

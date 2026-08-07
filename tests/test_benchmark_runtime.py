@@ -174,32 +174,16 @@ class AppleSiliconEnvironmentProbeTest(unittest.TestCase):
             self.assertFalse(json_output.exists())
             self.assertFalse(markdown_output.exists())
 
-    def test_official_main_requires_exactly_4400_episodes(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            target = pathlib.Path(temporary)
-            json_output = target / "report.json"
-            markdown_output = target / "report.md"
-            with self.assertRaisesRegex(SystemExit, "4400"):
-                benchmark_runtime.main(
-                    [
-                        "--measurement-mode",
-                        "apple-silicon-colima",
-                        "--apple-silicon-operator-attestation",
-                        benchmark_runtime.APPLE_SILICON_OPERATOR_ATTESTATION,
-                        "--apple-silicon-environment-label",
-                        "apple-m3-pro-colima",
-                        "--container-image",
-                        "router:test",
-                        "--episodes",
-                        "100",
-                        "--json-output",
-                        str(json_output),
-                        "--markdown-output",
-                        str(markdown_output),
-                    ]
-                )
-            self.assertFalse(json_output.exists())
-            self.assertFalse(markdown_output.exists())
+    def test_parser_defaults_to_materialized_public_inputs(self) -> None:
+        arguments = benchmark_runtime._parser().parse_args([])
+        self.assertEqual(
+            benchmark_runtime.DEFAULT_TRAIN_INPUT,
+            arguments.train_input,
+        )
+        self.assertEqual(
+            benchmark_runtime.DEFAULT_DEV_INPUT,
+            arguments.dev_input,
+        )
 
     def test_official_context_rejects_remote_endpoint(self) -> None:
         completed = mock.Mock(
@@ -463,7 +447,14 @@ class BenchmarkEvidenceTest(unittest.TestCase):
             output_path = target / "output/submission.json"
             benchmark_runtime.write_json(
                 input_path,
-                benchmark_runtime.make_synthetic_input(1),
+                {
+                    "schema_version": 1,
+                    "challenge_id": "runtime-test",
+                    "split": "public-train-dev",
+                    "episodes": [
+                        {"episode_id": "public-1", "prompt": "public prompt"}
+                    ],
+                },
             )
             inputs = benchmark_runtime.load_input(input_path)
             submission = benchmark_runtime.make_submission(
@@ -516,7 +507,7 @@ class BenchmarkEvidenceTest(unittest.TestCase):
         self.assertNotIn(str(target), json.dumps(public_command))
         self.assertIn("<operator-cidfile>", public_command)
         self.assertIn(
-            "type=bind,src=<synthetic-input>,"
+            "type=bind,src=<public-runtime-input>,"
             "dst=/challenge/input/inputs.json,readonly",
             public_command,
         )

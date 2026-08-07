@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 SK TELECOM CO., LTD.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Validate the six-field technical submission JSON with the bundled schema."""
+"""Validate the six-field repository submission metadata JSON."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SCHEMA = ROOT / "schemas" / "technical-submission.v1.schema.json"
-DEFAULT_SUBMISSION = Path("submission-ossp-skt.json")
+DEFAULT_SUBMISSION = ROOT / "submission-ossp-skt.json"
 
 
 class ValidationError(ValueError):
@@ -99,7 +99,7 @@ def validate_submission(value: Any, schema: Any) -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="공식 접수용 submission-ossp-skt.json을 검증합니다."
+        description="제출 저장소 루트의 submission-ossp-skt.json을 검증합니다."
     )
     parser.add_argument(
         "--file",

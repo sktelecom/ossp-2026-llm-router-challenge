@@ -44,6 +44,7 @@ FEATURE_VERSION = 1
 DEFAULT_HASH_BINS = 256
 MIN_HASH_BINS = 16
 MAX_HASH_BINS = 16_384
+PREMIUM_AX31_FILL_SAFETY_RATIO = 0.65
 _FNV_OFFSET = 14_695_981_039_346_656_037
 _FNV_PRIME = 1_099_511_628_211
 _UINT64_MASK = (1 << 64) - 1
@@ -111,6 +112,7 @@ class HashRegexPlan:
     submission: Submission
     predicted_budget_ratio: float
     safety_ratio: float
+    ax31_fill_safety_ratio: Optional[float]
 
 
 def _stable_hash(value: str) -> int:
@@ -412,6 +414,80 @@ def select_models(
     return selected, total / light_total
 
 
+def fill_ax31_upgrades(
+    selected: Sequence[str],
+    predicted_scores: Sequence[Mapping[str, float]],
+    predicted_costs: Sequence[Mapping[str, float]],
+    *,
+    budget_multiplier: float,
+    safety_ratio: float,
+) -> Tuple[Tuple[str, ...], float]:
+    """Lock existing choices and fill unused predicted budget with AX31 upgrades."""
+
+    if (
+        len(selected) != len(predicted_scores)
+        or len(selected) != len(predicted_costs)
+        or not selected
+    ):
+        raise ValueError("선택과 예측 배열은 같은 길이의 비어 있지 않은 배열이어야 합니다.")
+    if any(model_id not in MODEL_IDS for model_id in selected):
+        raise ValueError("선택 배열에 알 수 없는 모델이 있습니다.")
+    if not 0 < safety_ratio <= 1:
+        raise ValueError("AX31 fill 안전계수는 0보다 크고 1 이하여야 합니다.")
+
+    light_id, ax31_id, _premium_id = MODEL_IDS
+    light_total = math.fsum(row[light_id] for row in predicted_costs)
+    current_total = math.fsum(
+        costs[model_id]
+        for costs, model_id in zip(predicted_costs, selected)
+    )
+    cap = max(
+        current_total,
+        light_total * max(1.0, budget_multiplier * safety_ratio),
+    )
+
+    def choose(penalty: float) -> Tuple[Tuple[str, ...], float]:
+        filled = []
+        for model_id, scores, costs in zip(
+            selected, predicted_scores, predicted_costs
+        ):
+            if model_id != light_id:
+                filled.append(model_id)
+                continue
+            incremental_score = scores[ax31_id] - scores[light_id]
+            incremental_cost = costs[ax31_id] - costs[light_id]
+            if incremental_score - penalty * incremental_cost / light_total > 0:
+                filled.append(ax31_id)
+            else:
+                filled.append(light_id)
+        total = math.fsum(
+            costs[model_id]
+            for costs, model_id in zip(predicted_costs, filled)
+        )
+        return tuple(filled), total
+
+    filled, total = choose(0.0)
+    if total > cap:
+        low = 0.0
+        high = 1.0
+        filled, total = choose(high)
+        while total > cap and high < 2**60:
+            low = high
+            high *= 2.0
+            filled, total = choose(high)
+        for _iteration in range(80):
+            middle = (low + high) / 2.0
+            candidate, candidate_total = choose(middle)
+            if candidate_total <= cap:
+                high = middle
+                filled, total = candidate, candidate_total
+            else:
+                low = middle
+    if total > cap:
+        return tuple(selected), current_total / light_total
+    return filled, total / light_total
+
+
 def make_hash_regex_submission(
     inputs: InputBatch,
     policy: RoutingPolicy,
@@ -436,6 +512,16 @@ def make_hash_regex_submission(
         budget_multiplier=float(policy.tiers[tier].budget_multiplier),
         safety_ratio=safety,
     )
+    fill_safety = None
+    if tier == "premium":
+        fill_safety = PREMIUM_AX31_FILL_SAFETY_RATIO
+        selected, ratio = fill_ax31_upgrades(
+            selected,
+            scores,
+            costs,
+            budget_multiplier=float(policy.tiers[tier].budget_multiplier),
+            safety_ratio=fill_safety,
+        )
     submission = Submission(
         schema_version=inputs.schema_version,
         challenge_id=inputs.challenge_id,
@@ -451,12 +537,13 @@ def make_hash_regex_submission(
         submission=parse_submission(submission_to_dict(submission)),
         predicted_budget_ratio=ratio,
         safety_ratio=safety,
+        ax31_fill_safety_ratio=fill_safety,
     )
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="학습된 regex·feature-hashing 기준 라우터"
+        description="학습된 regex·feature-hashing baseline 라우터"
     )
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--tier", choices=TIERS, required=True)
@@ -481,11 +568,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (OSError, ProtocolError, ValueError, json.JSONDecodeError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 2
+    safety_message = f"기본 안전계수 {plan.safety_ratio:.4f}"
+    if plan.ax31_fill_safety_ratio is not None:
+        safety_message += f", AX31 fill 안전계수 {plan.ax31_fill_safety_ratio:.4f}"
     print(
         "OK: "
         f"{args.tier} 제출 파일을 생성했습니다 "
-        f"(예측 비용 비율 {plan.predicted_budget_ratio:.6f}, "
-        f"안전계수 {plan.safety_ratio:.4f})."
+        f"(예측 비용 비율 {plan.predicted_budget_ratio:.6f}, {safety_message})."
     )
     return 0
 

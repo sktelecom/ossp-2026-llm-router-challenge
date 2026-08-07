@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## 공개 자료의 구성
 
-공개 Train은 838개, Dev는 419개 문항입니다. 출처, 고정한 상위 커밋, 파일별
+공개 Train은 1,760개, Dev는 880개 문항입니다. 출처, 고정한 상위 커밋, 파일별
 라이선스 근거, 변환 과정과 내용 해시는 `data/sources/`와
 `data/public-data.v1.json`, 고지 문구는 `THIRD_PARTY_NOTICES.md`에 공개합니다.
 공개 자료의 구성은 비공개 최종 평가의 구성이나 대응 관계를 뜻하지 않습니다.

@@ -71,6 +71,42 @@
         "source_id": "13",
         "year": 2025
       }
+    },
+    {
+      "episode_id": "dev-0420",
+      "prompt_sha256": "f785f38899d11791997f4c396dcf950e2979673d372c77988fd0379684b00927",
+      "source_id": "aime24-public",
+      "source_key": {
+        "source_id": "84",
+        "year": 2024
+      }
+    },
+    {
+      "episode_id": "dev-0421",
+      "prompt_sha256": "4827451ee78b173fce0a2b248a10c01442ec7346d87aba46c59a0ad1218f71ed",
+      "source_id": "aime24-public",
+      "source_key": {
+        "source_id": "64",
+        "year": 2024
+      }
+    },
+    {
+      "episode_id": "dev-0422",
+      "prompt_sha256": "579722c4119a4e3d6b6a31dfe1ef2e746a3af3121566a287e1a2565abf5edf9f",
+      "source_id": "aime25-public",
+      "source_key": {
+        "source_id": "21",
+        "year": 2025
+      }
+    },
+    {
+      "episode_id": "dev-0423",
+      "prompt_sha256": "f53a9f5b67d503452b61424686c5a7dd5b6807987734675bedea0793db93330b",
+      "source_id": "aime25-public",
+      "source_key": {
+        "source_id": "18",
+        "year": 2025
+      }
     }
   ],
   "schema_version": 1,

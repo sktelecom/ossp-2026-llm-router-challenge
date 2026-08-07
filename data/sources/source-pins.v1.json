@@ -213,6 +213,46 @@
       "distribution_mode": "redistributable-with-notices",
       "files": [
         {
+          "path": "data/qa1/4k.json",
+          "sha256": "95dc878018194d3ff9f3d576f36768d302a48e1e7e012bdc13c163bc31ee3a30"
+        },
+        {
+          "path": "data/qa2/4k.json",
+          "sha256": "420fc8e4a52d39b7bfeb4e44d7782c5f0ae7ba10144c00485f0bb332f4ceaced"
+        },
+        {
+          "path": "data/qa3/4k.json",
+          "sha256": "6cca199e011107f26b31a6f4af9dfab1b3b81c1ff8da4d4271e3a9c67c7d8fad"
+        },
+        {
+          "path": "data/qa4/4k.json",
+          "sha256": "d005166fdcc45399d29ff286e21cfd60150138519c5c11c301c11d12ec1e5fe4"
+        },
+        {
+          "path": "data/qa5/4k.json",
+          "sha256": "e98731f7d395918cfcbb69af049ae563038726c38e0be7f2e350529c40b8a525"
+        },
+        {
+          "path": "data/qa6/4k.json",
+          "sha256": "fa2ebbd9ee4ee795f544dd68535832e54e2291b803a5e4bad371b6b5d6715f9f"
+        },
+        {
+          "path": "data/qa7/4k.json",
+          "sha256": "f96b5ff6d72b2b6d5699075c46785dc267be1715026ee769f4a738facd4aa2c3"
+        },
+        {
+          "path": "data/qa8/4k.json",
+          "sha256": "ee87a0db7aa22c7770bec0ab40177402e464c09403e3174c1a8b8c76eaf3e8c7"
+        },
+        {
+          "path": "data/qa9/4k.json",
+          "sha256": "476632adc3ab469350fd21fcede0a50307d9983e42c6e76d44c3a0da062d1013"
+        },
+        {
+          "path": "data/qa10/4k.json",
+          "sha256": "54d3cbaca8a3fb7b4e7a5c91185fa600322090ab828a0ae50a0efd52ee1a6db1"
+        },
+        {
           "path": "data/qa1/16k.json",
           "sha256": "2687478021246215c84060fa7d1f2be0b7058a09d774c169d9d75a56fd6994c0"
         },
@@ -289,10 +329,10 @@
       "repo_id": "RMT-team/babilong",
       "repository_url": "https://huggingface.co/datasets/RMT-team/babilong",
       "revision": "ee0d588794c7ac098062ee0d247c733d62e94fe2",
-      "source_id": "babilong-16k",
+      "source_id": "babilong-4k-16k",
       "source_type": "huggingface",
       "transformations": [
-        "use only qa1 through qa10 from the 16k configuration",
+        "use only qa1 through qa10 from the 4k and 16k configurations",
         "apply a zero-shot task instruction adapted from the official prompt",
         "do not publish targets"
       ]
@@ -307,6 +347,7 @@
         "review": "license file and independent deterministic reproduction recipe verified"
       },
       "public_selection": "deepmind-mathematics-selection.v1.json",
+      "public_selection_sha256": "9789e4a578c4c0944221cef1feb1155a5d66b9e1dcd6d9d6bab6be7e3eef4224",
       "recipe": "../../tools/reproduce_deepmind_mathematics.py",
       "reference_sha256": {
         "extrapolate": "d5c4b497f5472e23dbdff369f30d6e4c608a3ea997a2b387d375c6759b92b75a",
