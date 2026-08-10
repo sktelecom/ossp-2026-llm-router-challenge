@@ -1,0 +1,268 @@
+{
+  "seed": 20260810,
+  "versions": {
+    "v1": {
+      "kind": "stratified_partition",
+      "note": "each episode in exactly one test fold; strata=(axk1-think score, source_kind)",
+      "folds": [
+        {
+          "fold": 0,
+          "stats": {
+            "train": {
+              "n": 1977,
+              "ax31-light": 0.60091,
+              "ax31": 0.679186,
+              "axk1-think": 0.816894,
+              "aime_n": 26
+            },
+            "test": {
+              "n": 663,
+              "ax31-light": 0.615762,
+              "ax31": 0.694193,
+              "axk1-think": 0.815611,
+              "aime_n": 10
+            }
+          }
+        },
+        {
+          "fold": 1,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.610606,
+              "ax31": 0.685606,
+              "axk1-think": 0.816667,
+              "aime_n": 27
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.586742,
+              "ax31": 0.675,
+              "axk1-think": 0.816288,
+              "aime_n": 9
+            }
+          }
+        },
+        {
+          "fold": 2,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.610859,
+              "ax31": 0.690025,
+              "axk1-think": 0.816667,
+              "aime_n": 27
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.585985,
+              "ax31": 0.661742,
+              "axk1-think": 0.816288,
+              "aime_n": 9
+            }
+          }
+        },
+        {
+          "fold": 3,
+          "stats": {
+            "train": {
+              "n": 1983,
+              "ax31-light": 0.596193,
+              "ax31": 0.677005,
+              "axk1-think": 0.816062,
+              "aime_n": 28
+            },
+            "test": {
+              "n": 657,
+              "ax31-light": 0.630137,
+              "ax31": 0.700913,
+              "axk1-think": 0.818113,
+              "aime_n": 8
+            }
+          }
+        }
+      ]
+    },
+    "v2": {
+      "kind": "quantile_biased_independent",
+      "note": "independent folds; axk1-think high quantiles enriched in test",
+      "folds": [
+        {
+          "fold": 0,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.580682,
+              "ax31": 0.650884,
+              "axk1-think": 0.780303,
+              "aime_n": 31
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.676515,
+              "ax31": 0.779167,
+              "axk1-think": 0.925379,
+              "aime_n": 5
+            }
+          }
+        },
+        {
+          "fold": 1,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.584722,
+              "ax31": 0.657828,
+              "axk1-think": 0.780303,
+              "aime_n": 22
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.664394,
+              "ax31": 0.758333,
+              "axk1-think": 0.925379,
+              "aime_n": 14
+            }
+          }
+        },
+        {
+          "fold": 2,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.583965,
+              "ax31": 0.664268,
+              "axk1-think": 0.780682,
+              "aime_n": 28
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.666667,
+              "ax31": 0.739015,
+              "axk1-think": 0.924242,
+              "aime_n": 8
+            }
+          }
+        },
+        {
+          "fold": 3,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.587879,
+              "ax31": 0.65947,
+              "axk1-think": 0.778409,
+              "aime_n": 26
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.654924,
+              "ax31": 0.753409,
+              "axk1-think": 0.931061,
+              "aime_n": 10
+            }
+          }
+        }
+      ]
+    },
+    "v3": {
+      "kind": "quantile_biased_independent",
+      "note": "independent folds; axk1-think low quantiles enriched in test",
+      "folds": [
+        {
+          "fold": 0,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.639015,
+              "ax31": 0.719318,
+              "axk1-think": 0.878662,
+              "aime_n": 28
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.501515,
+              "ax31": 0.573864,
+              "axk1-think": 0.630303,
+              "aime_n": 8
+            }
+          }
+        },
+        {
+          "fold": 1,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.635227,
+              "ax31": 0.715278,
+              "axk1-think": 0.875505,
+              "aime_n": 28
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.512879,
+              "ax31": 0.585985,
+              "axk1-think": 0.639773,
+              "aime_n": 8
+            }
+          }
+        },
+        {
+          "fold": 2,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.631692,
+              "ax31": 0.718434,
+              "axk1-think": 0.876894,
+              "aime_n": 23
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.523485,
+              "ax31": 0.576515,
+              "axk1-think": 0.635606,
+              "aime_n": 13
+            }
+          }
+        },
+        {
+          "fold": 3,
+          "stats": {
+            "train": {
+              "n": 1980,
+              "ax31-light": 0.634343,
+              "ax31": 0.713889,
+              "axk1-think": 0.879419,
+              "aime_n": 28
+            },
+            "test": {
+              "n": 660,
+              "ax31-light": 0.51553,
+              "ax31": 0.590152,
+              "axk1-think": 0.62803,
+              "aime_n": 8
+            }
+          }
+        }
+      ]
+    }
+  },
+  "v0": {
+    "train": {
+      "n": 1760,
+      "ax31-light": 0.597301,
+      "ax31": 0.678551,
+      "axk1-think": 0.811648,
+      "aime_n": 24
+    },
+    "test": {
+      "n": 880,
+      "ax31-light": 0.619318,
+      "ax31": 0.691761,
+      "axk1-think": 0.82642,
+      "aime_n": 12
+    }
+  },
+  "manifest_sha256": "3093240f8bd96dfd1449f32aeb3235577577446bc0e5b13e29d37b3f9b77595b"
+}
